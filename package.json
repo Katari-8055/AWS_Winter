@@ -1,0 +1,48 @@
+{
+  "name": "winterrelief",
+  "private": true,
+  "version": "0.1.0",
+  "description": "WinterRelief - matches donated winter items from donation centres to shelters through volunteers.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "backend",
+    "frontend",
+    "scripts"
+  ],
+  "scripts": {
+    "ddb:up": "docker compose up -d",
+    "ddb:down": "docker compose down",
+    "ddb:wait": "tsx scripts/wait-for-ddb.ts",
+    "dev": "npm run ddb:up && npm run ddb:wait && concurrently -n backend,frontend -c cyan,magenta \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "seed": "tsx scripts/seed.ts",
+    "reset": "tsx scripts/reset.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
+    "e2e:report": "playwright show-report",
+    "verify": "npm run typecheck && npm run typecheck:e2e && npm run lint && npm run test",
+    "verify:all": "npm run ddb:up && npm run ddb:wait && npm run verify && npm run e2e"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@playwright/test": "^1.66.0",
+    "concurrently": "^9.1.0",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.1"
+  }
+}

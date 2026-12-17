@@ -1,0 +1,222 @@
+/**
+ * Zod schemas for every domain entity (AGENTS.md rule 11).
+ *
+ * These validate both inbound HTTP payloads and rows read back from the database,
+ * so a malformed row fails loudly at the boundary instead of corrupting a transaction.
+ */
+
+import { z } from 'zod';
+import type { ActivityType, ClaimStatus, LedgerReason, Urgency } from './types.js';
+
+/**
+ * Opaque id: never parsed for meaning (AGENTS.md rule 8), but it must be SAFE to
+ * interpolate, because ids end up in two places that give them structure.
+ *
+ *   1. Composite keys, `CLAIM#<id>`, where a `#` would make the key ambiguous.
+ *   2. Storage keys, `proofs/<claimId>/<ulid>.jpg`, where a `/` or a `..` is a
+ *      path. A claimId is chosen by the CLIENT (rule 4), so `../../evil` used to
+ *      be a perfectly valid id that built a key pointing out of the proof tree.
+ *      The disk adapter refused it, but only by throwing - a 500 where the
+ *      honest answer is a 400, and a bad id that had already been written to a
+ *      claim row.
+ *
+ * So: letters, digits, dot, underscore and hyphen, starting with an alphanumeric.
+ * That covers every id the app uses - `centre-north`, `JACKET-L`, a ULID and a
+ * Cognito `sub` UUID - and nothing that means something to a file system.
+ */
+export const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export const idSchema = z
+  .string()
+  .min(1, 'id must not be empty')
+  .max(128, 'id too long')
+  .regex(ID_PATTERN, 'id may contain only letters, digits, dot, underscore and hyphen');
+
+/** The same rule as a predicate, for pure code that has no zod to hand. */
+export function isSafeId(value: string): boolean {
+  return value.length > 0 && value.length <= 128 && ID_PATTERN.test(value);
+}
+
+export const isoSchema = z.iso.datetime({ message: 'must be an ISO-8601 UTC timestamp' });
+
+export const latSchema = z.number().min(-90).max(90);
+export const lngSchema = z.number().min(-180).max(180);
+
+export const orgTypeSchema = z.enum(['centre', 'shelter']);
+export const roleSchema = z.enum(['volunteer', 'shelter', 'centre', 'admin']);
+export const urgencySchema = z.enum(['CRITICAL', 'HIGH', 'NORMAL', 'LOW']);
+
+export const claimStatusSchema = z.enum([
+  'CLAIMED',
+  'PICKED_UP',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'CONFIRMED',
+  'EXPIRED',
+  'TRIMMED',
+]);
+
+export const ledgerReasonSchema = z.enum([
+  'DONATION',
+  'CLAIMED',
+  'PICKUP',
+  'EXPIRY',
+  'TRIM',
+  'TRIM_AFTER_PICKUP',
+  'ADJUSTMENT',
+]);
+
+export const activityTypeSchema = z.enum([
+  'CLAIM',
+  'DELIVERY',
+  'CONFIRM',
+  'REQUEST',
+  'EXPIRY',
+  'TRIM',
+  'WEATHER',
+  'SHORTAGE',
+  'SEED',
+]);
+
+/**
+ * Compile-time guard: a zod enum that drifts from its domain union is a type error,
+ * not a runtime surprise in a transaction.
+ */
+type Assert<T extends true> = T;
+type Eq<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+
+export type _UrgencyInSync = Assert<Eq<z.infer<typeof urgencySchema>, Urgency>>;
+export type _ClaimStatusInSync = Assert<Eq<z.infer<typeof claimStatusSchema>, ClaimStatus>>;
+export type _LedgerReasonInSync = Assert<Eq<z.infer<typeof ledgerReasonSchema>, LedgerReason>>;
+export type _ActivityTypeInSync = Assert<Eq<z.infer<typeof activityTypeSchema>, ActivityType>>;
+
+export const orgSchema = z.object({
+  orgId: idSchema,
+  type: orgTypeSchema,
+  name: z.string().min(1).max(120),
+  lat: latSchema,
+  lng: lngSchema,
+  area: z
+    .string()
+    .min(1)
+    .max(60)
+    .refine((v) => !v.includes('#'), 'area must not contain "#"'),
+  verified: z.boolean(),
+  lab: z.boolean().optional(),
+  sample: z.boolean().optional(),
+});
+
+export const userSchema = z.object({
+  userId: idSchema,
+  role: roleSchema,
+  name: z.string().min(1).max(120),
+  orgId: idSchema.optional(),
+  lat: latSchema.optional(),
+  lng: lngSchema.optional(),
+  lab: z.boolean().optional(),
+  sample: z.boolean().optional(),
+});
+
+export const catalogItemSchema = z.object({
+  itemId: idSchema,
+  nameEn: z.string().min(1).max(60),
+  nameHi: z.string().min(1).max(60),
+});
+
+export const stockSchema = z.object({
+  centreId: idSchema,
+  itemId: idSchema,
+  available: z.number().int().min(0),
+  reserved: z.number().int().min(0),
+  lab: z.boolean().optional(),
+});
+
+export const requestSchema = z.object({
+  reqId: idSchema,
+  shelterId: idSchema,
+  itemId: idSchema,
+  qtyNeeded: z.number().int().positive(),
+  remaining: z.number().int().min(0),
+  confirmedQty: z.number().int().min(0),
+  urgency: urgencySchema,
+  peopleCount: z.number().int().min(0),
+  note: z.string().max(500).optional(),
+  createdAt: isoSchema,
+  cancelledAt: isoSchema.optional(),
+  shortageAlertedAt: isoSchema.optional(),
+  lab: z.boolean().optional(),
+  sample: z.boolean().optional(),
+});
+
+export const claimSchema = z.object({
+  claimId: idSchema,
+  requestId: idSchema,
+  centreId: idSchema,
+  itemId: idSchema,
+  qty: z.number().int().min(0),
+  trimmedQty: z.number().int().min(0),
+  volunteerId: idSchema,
+  status: claimStatusSchema,
+  createdAt: isoSchema,
+  expiresAt: isoSchema,
+  proofKey: z.string().max(400).optional(),
+  deliveredAt: isoSchema.optional(),
+  lab: z.boolean().optional(),
+});
+
+export const ledgerRowSchema = z.object({
+  ledgerId: idSchema,
+  centreId: idSchema,
+  itemId: idSchema,
+  deltaAvailable: z.number().int(),
+  deltaReserved: z.number().int(),
+  reason: ledgerReasonSchema,
+  refId: idSchema,
+  ts: isoSchema,
+  sample: z.boolean().optional(),
+});
+
+export const notificationSchema = z.object({
+  notifId: idSchema,
+  userId: idSchema,
+  message: z.string().min(1).max(500),
+  kind: z.string().min(1).max(40),
+  read: z.boolean(),
+  ts: isoSchema,
+});
+
+export const activityEntrySchema = z.object({
+  activityId: idSchema,
+  text: z.string().min(1).max(300),
+  type: activityTypeSchema,
+  ts: isoSchema,
+  ttl: z.number().int().positive(),
+  lab: z.boolean().optional(),
+});
+
+export const areaWeatherSchema = z.object({
+  area: z.string().min(1).max(60),
+  coldBoost: z.number().int().min(0).max(20),
+  reason: z.string().min(1).max(200),
+  tempC: z.number().optional(),
+  updatedAt: isoSchema,
+});
+
+export const statsSchema = z.object({
+  conflictsPrevented: z.number().int().min(0),
+  itemsDelivered: z.number().int().min(0),
+});
+
+/**
+ * Parses a row read from the database, naming the entity in the error so a bad
+ * row is traceable. Reads go through this rather than a bare cast.
+ */
+export function parseRow<T>(schema: z.ZodType<T>, row: unknown, entity: string): T {
+  const result = schema.safeParse(row);
+  if (!result.success) {
+    throw new Error(
+      `Invalid ${entity} row: ${result.error.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}`,
+    );
+  }
+  return result.data;
+}

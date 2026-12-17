@@ -1,0 +1,18 @@
+services:
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    container_name: winterrelief-ddb
+    ports:
+      - '8000:8000'
+    command: ['-jar', 'DynamoDBLocal.jar', '-sharedDb', '-dbPath', './data']
+    working_dir: /home/dynamodblocal
+    volumes:
+      - ./docker-data:/home/dynamodblocal/data
+    user: root
+    healthcheck:
+      # DynamoDB Local ships no curl/wget; bash /dev/tcp is the dependable probe.
+      test: ['CMD-SHELL', 'exec 3<>/dev/tcp/127.0.0.1/8000 || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s

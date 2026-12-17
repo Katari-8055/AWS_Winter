@@ -1,0 +1,92 @@
+/**
+ * What is still short, worst first.
+ *
+ * Derived entirely from GET /requests, which an admin receives in full. No
+ * stored "shortage" state exists and none is invented here: a row is short
+ * because its remaining is above zero right now.
+ */
+
+import { AlertTriangle } from 'lucide-react';
+import { UrgencyChip } from './UrgencyChip.jsx';
+import { OrgName } from './VerifiedBadge.jsx';
+import { EmptyState } from './EmptyState.jsx';
+import type { ShelterRequest } from '../api/types.js';
+import type { OrgIndex } from '../lib/orgs.js';
+
+const RANK: Record<ShelterRequest['urgency'], number> = {
+  CRITICAL: 0,
+  HIGH: 1,
+  NORMAL: 2,
+  LOW: 3,
+};
+
+export function shortagesFrom(requests: readonly ShelterRequest[]): ShelterRequest[] {
+  return requests
+    .filter((r) => r.lab !== true && !r.cancelledAt && r.remaining > 0)
+    .sort((a, b) => RANK[a.urgency] - RANK[b.urgency] || b.remaining - a.remaining);
+}
+
+export function ShortagesTable({
+  requests,
+  orgs,
+}: {
+  requests: readonly ShelterRequest[];
+  orgs: OrgIndex;
+}) {
+  const rows = shortagesFrom(requests);
+
+  if (rows.length === 0) {
+    return (
+      <EmptyState icon={AlertTriangle} title="Nothing is short right now">
+        Every open request is covered. New ones appear here within five seconds.
+      </EmptyState>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-xl border border-navy/10 bg-white">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Requests still short of what they asked for.</caption>
+        <thead className="bg-ice/70 text-xs uppercase tracking-wide text-navy/70">
+          <tr>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Urgency
+            </th>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Shelter
+            </th>
+            <th scope="col" className="px-3 py-2 font-semibold">
+              Item
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              Still short
+            </th>
+            <th scope="col" className="px-3 py-2 text-right font-semibold">
+              People
+            </th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-navy/5">
+          {rows.map((r) => (
+            <tr key={r.reqId}>
+              <td className="px-3 py-2">
+                <UrgencyChip urgency={r.urgency} />
+              </td>
+              <td className="px-3 py-2 text-navy">
+                <OrgName
+                  name={orgs.nameOf(r.shelterId, r.shelterId)}
+                  verified={orgs.isVerified(r.shelterId)}
+                />
+              </td>
+              <td className="px-3 py-2 text-navy/80">{r.itemId}</td>
+              <td className="px-3 py-2 text-right font-semibold tabular-nums text-navy">
+                {r.remaining} of {r.qtyNeeded}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums text-navy/70">{r.peopleCount}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

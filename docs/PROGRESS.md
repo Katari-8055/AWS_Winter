@@ -1,0 +1,914 @@
+# PROGRESS
+
+## Phase 0 — project skeleton (done)
+
+**Built**
+
+- npm-workspaces monorepo: `backend`, `frontend`, `scripts`.
+- Backend: TypeScript strict (`noUncheckedIndexedAccess`, `verbatimModuleSyntax`), Fastify 5,
+  Vitest 3, zod, `@aws-sdk/client-dynamodb` + `lib-dynamodb`, ulid.
+  Folders exactly per AGENTS.md: `core`, `ports`, `adapters/local`, `adapters/aws` (empty), `http`, `config.ts`.
+- `GET /health` → `{ ok: true, env, time }`. Takes no database dependency; the test proves it
+  by injecting a `Db` proxy that throws on any access.
+- Frontend: Vite 6 + React 18 + Tailwind v4 + lucide-react + react-router 7, Inter self-hosted
+  via `@fontsource/inter`. Placeholder page calls `/health` through `VITE_API_URL`.
+- `scripts/`: `seed.ts`, `reset.ts` (thin callers), `wait-for-ddb.ts`.
+- `docker-compose.yml`: DynamoDB Local on :8000 with a `/dev/tcp` healthcheck.
+- Root scripts: `dev` (compose up → wait → backend + frontend concurrently), `verify`, `test`,
+  `seed`, `reset`, `lint`, `format`.
+- ESLint flat config with `no-restricted-imports` + `no-restricted-properties` enforcing the
+  hexagonal boundaries. Prettier, `.editorconfig`, `.env.example`, `.gitignore`, README.
+
+**Key decisions**
+
+- **Boundary enforcement is tested, not just configured.** `backend/test/boundary.test.ts` writes a
+  file into `src/core` that breaks each rule, lints it through the ESLint Node API, and asserts the
+  violation is reported — plus a control case proving a legal port import still passes. A comment in
+  a config file is not enforcement.
+- **`process.env` needed its own rule.** AGENTS.md rule 3 bans it from core, but it is not an import,
+  so `no-restricted-imports` cannot see it. Added `no-restricted-properties` + `no-restricted-globals`
+  alongside. This was the half of the rule most likely to be silently violated.
+- **Lint runs once from the repo root** (`eslint .`) rather than per workspace. Flat-config base paths
+  are relative to the config file, and running ESLint from a subdirectory with `--config ../` resolves
+  globs against the wrong root.
+- **No `.env` required for a local run.** `config.ts` defaults `APP_ENV=local` and
+  `DDB_ENDPOINT=http://localhost:8000`, and _forbids_ `DDB_ENDPOINT` when `APP_ENV=aws` so a deploy
+  can never be pointed at a laptop.
+- `FakeClock` lives in `adapters/local`, not `ports`: ports stay interface-only.
+
+## Phase 1 — data model, DB adapter, seed, reset (done)
+
+**Built**
+
+- `core/types.ts`, `core/schemas.ts` (zod), `core/keys.ts` (the only place that builds keys),
+  `core/rows.ts` (entity ⇄ row mapping), `core/seed.ts`.
+- `ports/db.ts`: `get, put, update, delete, query, queryAll, batchGet, batchWrite, transactWrite, deleteAll`,
+  with a closed `Condition` type the adapter compiles into DynamoDB expressions.
+- `adapters/local/db.ts` + `expressions.ts` + `table.ts`: DocumentClient, idempotent `createTable`
+  with GSI1–GSI4 and TTL, expression compiler, chunked batch ops with unprocessed-item retry.
+- `seedDemoData(db, opts)` / `resetDemoData(db, opts)`; `opts.userIds` overrides the demo user ids so
+  the AWS phase can pass Cognito `sub` values.
+- Documentation: `docs/DATA_MODEL.md` with the full access-pattern table.
+
+**Key decisions**
+
+- **Three index additions** beyond the original key shapes, all reusing existing GSIs with distinct
+  key prefixes, so no new index and no extra cost:
+  - `ORG` on **GSI2** (`ORG_<type>` / `<area>#<orgId>`) — listing centres or shelters was otherwise
+    a table scan, which the map, admin view and distance scoring all need.
+  - `STOCK` on **GSI1** (`ITEM#<itemId>` / `CENTRE#<centreId>`) — "who has blankets?" was one query
+    per centre; now it is one query, which matters because the task board recomputes on every poll.
+  - `LEDGER` on **GSI4** (`REF#<refId>`) — a claim's ledger rows were scattered through the centre's
+    whole history; now the proof trail is a single query.
+- **Seed determinism.** The specified `LEDGER` sort key embeds a ULID, so a second seed would have
+  appended duplicate rows and failed the idempotency test. Seed rows use a fixed `SEED_TS` and a
+  derived id (`seed-<centreId>-<itemId>`) instead. Request `createdAt` _is_ relative to now, which is
+  safe because a request's key does not contain it — and it keeps the waiting factor of the match
+  score alive in a demo.
+- **`shelter-lab` added.** The lab request needed an owning shelter; putting it under `shelter-a`
+  would have leaked Proof Lab data into a real shelter's request list.
+- **`ConditionFailedError` carries positional reasons.** `CancellationReasons[i]` maps to `ops[i]`,
+  so Phase 2 can distinguish "out of stock" from "request already covered" from "duplicate claimId"
+  without re-reading the table.
+- **Compile-time guards on the zod enums.** `_UrgencyInSync` etc. make a zod enum that drifts from its
+  domain union a type error rather than a runtime surprise inside a transaction.
+- **Keys reject ids containing `#`.** A delimiter inside an id makes composite keys ambiguous;
+  Cognito `sub` is a UUID, so the constraint holds.
+
+**Dependency upgrades (security)**
+
+`npm audit` reported 3 production vulnerabilities, including a memory-exhaustion issue in **zod <4.6.6** —
+directly reachable, since zod validates every untrusted input (AGENTS.md rule 11). Upgraded
+`zod 3 → 4.6.7` and `react-router-dom 6 → 7.18.7` (open redirect + ReDoS), and migrated the deprecated
+zod idioms (`z.string().datetime()` → `z.iso.datetime()`, `z.string().url()` → `z.url()`,
+`z.ZodIssueCode.custom` → `'custom'`). Production dependencies: **0 vulnerabilities**.
+Phase 0 was the cheapest possible moment to absorb these breaking changes.
+
+Also upgraded Vitest 2 → 3: Vitest 2 pins Vite 5 while the frontend needs Vite 6, which produced two
+copies of Vite's types and broke the frontend typecheck.
+
+## Verification
+
+Run on 2026-12-16 against DynamoDB Local in Docker (`amazon/dynamodb-local`, healthy).
+
+| Command                    | Result                                                 |
+| -------------------------- | ------------------------------------------------------ |
+| `npm run verify`           | **pass**, exit 0                                       |
+| `npm run typecheck`        | pass — backend, frontend, scripts                      |
+| `npm run lint`             | pass — 0 problems                                      |
+| `npm test`                 | **93 passed** (90 backend, 3 frontend), 0 failed       |
+| `npm run dev`              | pass — DynamoDB :8000, API :3000, frontend :5173       |
+| `GET /health`              | `{"ok":true,"env":"local","time":"..."}`               |
+| `npm run seed`             | 47 rows                                                |
+| seed ×2 then reset         | 47 rows — idempotency confirmed against the live table |
+| `npm run build` (frontend) | pass — 189 kB JS (62 kB gzip), 19.7 kB CSS             |
+| `npm audit --omit=dev`     | 0 vulnerabilities                                      |
+
+Test breakdown: Db port contract 20, access patterns 24, keys 19, seed/reset 11, config 8,
+boundary 7, health 1, frontend api client 3.
+
+## Known issues / deferred
+
+- **3 dev-only vulnerabilities remain** (2 critical, 1 moderate) in the build toolchain. They do not
+  ship in any artifact. Not fixed because `npm audit fix --force` would downgrade or break the
+  toolchain; worth a look if a clean `npm audit` is wanted before submission.
+- **`PK=ACTIVITY` is a single hot partition.** Fine at demo scale; shard by date if it ever matters.
+- **GSI3 sparseness is the fragile invariant.** Every transition out of `CLAIMED` must `REMOVE`
+  `GSI3PK`/`GSI3SK` in the same transaction. `claimToRow` handles creation; Phase 2 must handle every
+  transition. The contract suite locks the behaviour, but nothing yet stops a future transition from
+  forgetting it — add a dedicated test when the state machine lands.
+- **DynamoDB Local is slow on Windows** (~28 s for the backend suite, dominated by table create/delete
+  and `deleteAll`). Acceptable; revisit with a shared table and prefix isolation if it becomes painful.
+- `adapters/aws/` is still empty — Phase 6.
+
+## Open questions (blocking Phase 6/7, not earlier)
+
+1. AWS account and region (default in config is `ap-south-1`, sensible for Delhi NCR demo data).
+2. Deploy shape. Recommendation: CDK → Lambda (Fastify via `@fastify/aws-lambda`) + API Gateway HTTP API
+   - DynamoDB on-demand + S3/CloudFront for the SPA + Cognito.
+3. Map tiles: Leaflet + OpenStreetMap (no key, never fails in a demo) vs Amazon Location Service
+   (scores AWS-integration points). Distance scoring is haversine either way.
+4. Submission deadline.
+
+## Next: Phase 2
+
+Claim transaction and the domain state machine. The four-operation `TransactWriteItems`, `claimId`
+idempotency, stock lifecycle, derived request status, reconciliation/trim — all against the real
+DynamoDB API, never mocked.
+
+---
+
+## Phase 2 — auth, task board, claim (done)
+
+**Built**
+
+- **Auth.** `adapters/local/demo-auth.ts`: HS256 JWT via `jose`, claims mirroring Cognito
+  (`sub`, `role`, `orgId`). `POST /auth/demo-login` (local only), `GET /auth/me`.
+  `http/plugins/auth.ts` adds an `authenticate` preHandler, `requireRole(...)` and
+  `assertOwnOrg`. Role, userId and orgId come from the token only.
+- **Task board.** `core/scoring.ts` (pure) and `core/task-board.ts` (composition).
+  `GET /tasks` computes the board live from active requests × stocked non-lab centres,
+  with `suggestedQty = min(remaining, available)`, a four-factor breakdown, and sorting
+  by score descending with a deterministic tie-break.
+- **Claim.** `core/claim.ts`: Step A idempotency, Step B one `TransactWriteItems` with the
+  four operations in fixed order, Step C classification + retry.
+  `POST /claims` returns 201, 200 on replay, or 409 with `nextBest`.
+- **Supporting routes.** `POST/GET /centre/stock`, `GET /centre/ledger` (running balance
+  computed on read), `POST /requests`, `GET /requests` (shelter sees own, admin sees all).
+- `core/request-status.ts`: derived status plus the `expectedRemaining` invariant helper.
+- `core/errors.ts` + `http/errors.ts`: domain codes, mapped to statuses in one place.
+
+**Key decisions**
+
+- **Transaction op order is load-bearing and documented as such.** `CancellationReasons` is
+  positional, so Step C reads index 2 (claim exists → replay) before index 0 (stock) and
+  index 1 (request). Named constants `OP_STOCK/OP_REQUEST/OP_CLAIM` make a future reorder
+  visibly dangerous.
+- **`TransactionConflictError` added to the Db port**, separate from `ConditionFailedError`.
+  A conflict means "retry may succeed"; a condition failure is a definitive business answer
+  that must never be retried. Collapsing them would have made the retry loop either useless
+  or actively wrong.
+- **The transaction is built once, outside the retry loop.** A retry replays the identical
+  claim — same `createdAt`, `expiresAt` and ledger id — rather than minting a new one.
+- **Retry exhaustion counts as a real conflict** (409 + `conflictsPrevented`), so the
+  concurrency invariant holds regardless of which internal path each loser takes.
+- **Factors are integers and the score is their sum**, so the "Why this match" panel can
+  never disagree with the headline number.
+- **A missing stock row cannot be created with a negative balance.** `ADD` on an absent item
+  would create it, but the `available >= qty` condition fails first. Asserted by a test.
+- **One Fastify `setErrorHandler`** as a safety net, so an ownership check that throws
+  outside a try still answers 403 rather than 500.
+
+**Two real bugs the tests caught**
+
+1. `requireOwnOrgId` threw _outside_ the try block in `/centre/stock`, so an account with no
+   org got **500 instead of 403**. Fixed at the root with the error handler above.
+2. Query-string `lat`/`lng` arrive as strings and `z.number()` rejected them, so the
+   location override **never worked** and silently 400'd. Now coerced, and both must be
+   supplied together.
+
+**One performance fix**
+
+`deleteAll` timed out at 30s during the full suite (it took 4.5s alone). Cause: 15 test files
+sharing one DynamoDB Local process, and `batchWrite` processing its 25-item chunks strictly
+one at a time. Fixed by giving `batchWrite` bounded parallelism (6 in flight) and having
+`deleteAll` collect keys before deleting rather than serialising behind each scan page;
+test workers are capped at 4 so the single-process local DB is not thrashed. The timeout was
+not raised.
+
+## Verification (Phase 2)
+
+| Command                            | Result                                                        |
+| ---------------------------------- | ------------------------------------------------------------- |
+| `npm run verify`                   | **pass**, exit 0                                              |
+| `npm test`                         | **200 passed** (197 backend, 3 frontend), 0 failed, 167 s     |
+| concurrency suite, 3 separate runs | 15/15 race rounds identical, no flakiness                     |
+| end-to-end over real HTTP          | login → board → claim 201 → replay 200 → 409 + nextBest → 403 |
+
+Raw concurrency output, every round:
+
+```
+[run 1..5/5] 201=1 409=19 other=0 | available=0 reserved=10 | remaining=10/20 | conflictsPrevented +19
+[overbooking]  201=3  409=27  | available=1 reserved=9  remaining=11
+[mixed]        granted=10     | available=0 reserved=10
+```
+
+Test counts by file: claim 16, claim-concurrency 3, claim-retry 8, scoring 26, auth 12,
+tasks 15, authz 11, centre-requests 16, access-patterns 24, db-contract 20, keys 19,
+seed 11, config 9, boundary 7, health 1, frontend api 3.
+
+## Known issues / deferred (updated)
+
+- **The retry path is proved by a fake Db, not by DynamoDB Local.** DynamoDB Local serialises
+  and answers `ConditionalCheckFailed`; real DynamoDB raises `TransactionConflict` under
+  contention. `claim-retry.test.ts` injects the error deliberately (8 tests). The conflict
+  path _is_ proved against a real database. Worth re-running the concurrency suite against
+  real DynamoDB in Phase 6 to see the retry fire for real.
+- **`nextBest` recomputes the whole task board on every conflict** — 19 extra board
+  computations per race round. Correct but wasteful; cache per request if it hurts.
+- `GET /requests` for a volunteer/centre returns all non-lab requests unpaginated.
+- Still no claim transitions, delivery, proof upload, expiry job or reconciliation — Phase 3.
+- 3 dev-only vulnerabilities remain in the build toolchain; nothing ships with them.
+
+---
+
+## Phase 3 - reconciliation, delivery lifecycle, proof photo (done)
+
+**Built**
+
+- **Reconciliation, one code path** (`core/reconcile.ts`). `PATCH /requests/:id` and
+  `POST /requests/:id/cancel` both go through `reconcileRequest`. Read request + claims,
+  guard against needing less than has been delivered, one conditional write on the request
+  (`qtyNeeded = :old AND remaining = :old`, re-read and retry up to 3 times), then trim the
+  newest claims first, each trim its own transaction returning stock per rule 7, with a
+  ledger row, a notification and an activity row.
+- **Delivery lifecycle** (`core/transitions.ts` + `core/lifecycle.ts`).
+  `PATCH /claims/:id/status` drives CLAIMED > PICKED_UP > IN_TRANSIT > DELIVERED > CONFIRMED.
+  Every write is conditional on the status it believes it is leaving. The state machine is
+  a data table, so the HTTP layer and the transaction cannot disagree about who may do what.
+- **Proof photos** (`ports/storage.ts`, `adapters/local/storage.ts`).
+  `createUploadUrl / createDownloadUrl / head`. Locally: files on disk under a gitignored
+  `uploads/`, HMAC-signed URLs served at `PUT|GET /local-storage/*`, so the browser does a
+  plain PUT exactly as it will with S3. `POST /uploads/proof-url`, `GET /claims/:id/proof-url`.
+- **Notifier** (`adapters/local/notifier.ts`): in-app `NOTIF` row + console line.
+- `GET /claims` per role; `core/activity.ts` and `core/text.ts` extracted so every writer
+  of the feed uses the same TTL, id source and wording.
+- Shared **Storage port contract suite** (`test/storage-contract.ts`), same shape as the Db
+  one, so the S3 adapter reruns it unchanged in Phase 6.
+
+**Key decisions**
+
+- **The invariant has a window, and the order causing it is deliberate.** Rule 8 holds
+  before step 2 and after the last trim, but not between the per-claim transactions the
+  spec requires. Closing the door first (`cancelledAt`, or a lowered `remaining`) is worth
+  more than a shorter window: a claim arriving mid-reconcile is a worse problem than a
+  momentarily low `remaining`. `test/helpers.ts:assertRequestInvariant` is called at the end
+  of every reconcile and lifecycle test, and the race suite calls it after each round.
+- **Cancel keeps `qtyNeeded` and drops `remaining` to `qtyNeeded - deliveredQty`.**
+  Zeroing `qtyNeeded` would break the schema (positive int) and throw away the history.
+  This value is exactly what the invariant demands once every trimmable claim is at zero,
+  so a cancelled request satisfies rule 8 like any other - no exemption needed.
+- **Not the owner is a 404, never a 403.** Telling a stranger "that exists but is not
+  yours" is itself the leak rule 11 is about. Wrong _role_ is still 403, because that is
+  about the actor, not about which row they are pointing at.
+- **Repeating a transition returns 200 with the current state.** The second tap of an
+  impatient thumb is not a failure. The first proof wins: a second photo does not
+  overwrite evidence.
+- **The claim id is in the proof key** (`proofs/<claimId>/<ulid>.<ext>`), so "is this photo
+  yours?" is a string comparison, not a lookup, and a key cannot name a path outside its
+  own claim.
+- **Magic bytes are checked at upload, not just the declared content type.** `head()` can
+  only report what an object was stored _with_; without sniffing, a client could declare
+  `image/jpeg` and upload a PHP file. Both ends are tested.
+- **`PROOF_REQUIRED` / `PROOF_INVALID` are 422, not 400.** The request was well formed and
+  authorised; the _file_ is the problem. A judge reading the response should be able to
+  tell those apart.
+- **`STORAGE_SIGNING_SECRET` has a published local default and startup fails if it is still
+  that value when `APP_ENV=aws`.** The repo runs with no `.env`, and the deploy cannot ship
+  a secret anyone can read in git.
+- **Cancel twice is a 200 no-op; editing a cancelled request is a 409.** Cancelling is a
+  double click; editing one back to life is a mistake worth naming.
+
+**A real bug the tests caught**
+
+`settleRemaining` recomputed `remaining` from the request's claim list and wrote the
+result back, as a safety net after trimming. The claim list comes from **GSI2, and every
+global secondary index is eventually consistent** - a claim written moments earlier may be
+missing from it. So on _every_ reconcile the code could overwrite the one number this
+whole path exists to protect with a value derived from a stale read. It surfaced as a rule
+8 violation in the concurrent-edit test under full parallel load, and only there, because
+it needs a claim and a reconcile in the same instant.
+
+Replaced with `returnUnabsorbed`: a **read-free** correction. Step 2 lowered `remaining` on
+the promise that `excess` units would come off claims; if the trim loop absorbed less than
+that, the shortfall is `excess - absorbed`, arithmetic already in hand, applied as a
+conditional `ADD`. No read, nothing to be stale, and it composes correctly with a claim
+landing at the same moment. It also now fires only in the exceptional case rather than on
+every call.
+
+**Two smaller fixes**
+
+1. `TransactionConflictError` was unhandled in the new code. Only `ConditionFailedError`
+   was caught, so genuine contention - which is what real DynamoDB raises, not DynamoDB
+   Local - would have surfaced as a 500. Both are now treated as retryable in reconcile,
+   and `advanceClaim` retries with backoff.
+2. `"15 blanket returned to stock"`. `core/text.ts` pluralises, skipping words already
+   ending in `s` so `socks` does not become `sockss`. Phase 2's claim feed had the same
+   wording and now shares the helper.
+
+## Verification (Phase 3)
+
+Run on 2026-12-16 against DynamoDB Local in Docker (`amazon/dynamodb-local`, healthy).
+
+| Command                   | Result                                                     |
+| ------------------------- | ---------------------------------------------------------- |
+| `npm run verify`          | **pass**, exit 0, run twice                                |
+| `npm run typecheck`       | pass - backend, frontend, scripts                          |
+| `npm run lint`            | pass - 0 problems                                          |
+| `npm test`                | **287 passed** (284 backend, 3 frontend), 0 failed, ~311 s |
+| race suite, repeated      | 7a 5 rounds + 7b 3 rounds, no flakiness across runs        |
+| end-to-end over real HTTP | see below                                                  |
+
+New tests by file: lifecycle 20, reconcile 15, storage contract 15 (local adapter),
+claims-list 7, gsi3-sparseness 5, transitions 9, proof/wording 8, config +4.
+
+End-to-end against a running server on :3100 (`curl`, not `inject`), seeded data:
+
+```
+claim 20 of req-a-blanket                     201
+PICKED_UP by centre-demo                      200  (replay=false)
+PICKED_UP again, same call                    200  (replay=true, reserved dropped once)
+PICKED_UP attempted by the volunteer          403  FORBIDDEN
+IN_TRANSIT by vol-demo                        200
+DELIVERED with no proofKey                    422  PROOF_REQUIRED
+POST /uploads/proof-url                       201  proofs/e2e-1/01M9...jpg, 5 min
+PUT 4 kB JPEG at the signed URL               200
+PUT "not an image at all" as image/jpeg       422  NOT_AN_IMAGE
+DELIVERED with the real proof                 200
+shelter GET /claims/e2e-1/proof-url > photo   200  4003 bytes, image/jpeg
+CONFIRMED by shelter-demo                     200  confirmedQty 20, itemsDelivered +20
+cut need 50 > 35 (20 confirmed, 30 in transit) 200  trimmed 15 off the IN_TRANSIT claim
+cut need to 10                                409  BELOW_DELIVERED_QTY (deliveredQty 20)
+cancel the remainder                          200  the 15 trimmed to 0, TRIMMED
+new claim on the cancelled request            409  REQUEST_FULL_OR_CANCELLED + nextBest
+```
+
+Stock followed it exactly: 60 available at the start, 20 delivered out, 40 at the end,
+`reserved` back to 0, and both trim notifications written to `vol-demo`'s inbox.
+
+## Known issues / deferred (updated)
+
+- **The invariant window described above.** A process crash between the step-2 write and
+  the last trim leaves a request under-trimmed with stock still reserved. Nothing resumes
+  it. A sweep job alongside the expiry job would close this; it is not built.
+- **`deliveredQty` is read from an eventually consistent index.** A delivery confirmed in
+  the same instant as an edit can slip under the "cannot need less than delivered" check.
+  `remaining` stays correct (it floors at 0 and `assertRequestInvariant` allows for exactly
+  that case); the anomaly shows up as `confirmedQty > qtyNeeded`. DynamoDB offers no
+  consistent GSI read, so the alternative is a per-claim `batchGet`, which still cannot see
+  a claim absent from the index.
+- **A claim can land after a cancel's trim pass has read the claim list** and survive as an
+  active claim on a cancelled request. The invariant still holds and the request is closed
+  to anything further. `reconcile-race.test.ts` 7b documents this explicitly.
+- **Admin `GET /claims` fans out** over `REQ_ALL` then per request. No GSI was added for it.
+- **The race suite is slow and needs a 180 s per-test timeout** under 4-way file
+  parallelism on one DynamoDB Local process. The timeout is not hiding a hang: a timeout
+  there also corrupts the _next_ test, because abandoned requests keep writing. That is how
+  the GSI bug above first appeared, as a confusing failure two tests later.
+- Still no expiry job (the GSI3 sweep) and no shortage alerts - Phase 4.
+- 3 dev-only vulnerabilities remain in the build toolchain; nothing ships with them.
+
+## Phase 4 - scheduled jobs, notifications, stats, admin (done)
+
+**Built**
+
+- **Three jobs as pure core functions** (`core/jobs/*.ts`). Each takes a `JobDeps` of ports
+  and returns a `JobSummary` (`job, examined, changed, skipped?, details?`). They import no
+  adapter, no cron library and no `process.env`, so the same function is driven by node-cron
+  locally, by an EventBridge handler on AWS, and directly by a test with a fake clock.
+  A `JOBS` registry (name, cron, description, run) is the single list the scheduler, the
+  admin route and the tests all read, so none of them can drift from the others.
+  - **`expireClaims`** (every minute). Sweeps the sparse GSI3 (`OPEN_CLAIM`) up to
+    `<now>#\uffff`, so a claim expiring exactly now is included rather than missed. One
+    transaction per claim, four operations, the claim leg conditional on
+    `status = CLAIMED` - which is the whole of the expiry-vs-pickup exclusion.
+  - **`updateWeather`** (every 30 minutes). One AREA row per distinct non-lab _shelter_
+    area; the cold factor scores where the people are, so centre-only areas are left alone.
+    Bands per rule 5: `<=5C -> 20, <=10C -> 12, <=15C -> 5, else 0`.
+  - **`checkShortages`** (every 15 minutes). CRITICAL/HIGH, uncancelled, `remaining > 0`,
+    older than `SHORTAGE_WAIT_MINUTES`. Alerts admins (with the email hook) and the shelter.
+- **Scheduler adapter** (`adapters/local/node-cron-scheduler.ts`): `noOverlap: true` so a
+  slow sweep is never doubled up, and every run wrapped in try/catch so a failing job is a
+  logged incident rather than a dead API. Started **only** in `server.ts`, never in
+  `buildApp`, so no test and no import can set a timer going.
+- **Weather port** (`ports/weather.ts`, the 10th port) with a live Open-Meteo adapter and a
+  mock. `currentTempC(area, point)` and a documented promise never to throw.
+- **Notifications**: `GET /notifications` (own partition, newest first, `unread` filter,
+  `unreadCount`) and `POST /notifications/read`.
+- **Dashboard reads**: `GET /stats`, `GET /activity`, `GET /orgs`.
+- **Admin surface**: `GET /admin/jobs`, `POST /admin/jobs/:name/run`,
+  `POST /admin/weather/override`, `PATCH /orgs/:id/verify`, `POST /admin/reset-demo`.
+- **USER rows on GSI2** (`GSI2PK = ROLE_<role>`, `GSI2SK = <orgId|NO_ORG>#<userId>`), which
+  answers both "tell the admins" and "tell this shelter's staff" from one index entry with
+  no new GSI. `core/audience.ts` is the only place that translates an org to its people.
+
+**Key decisions**
+
+- **`WEATHER_MODE` defaults to `mock`.** The live Open-Meteo endpoint was verified against
+  the real service rather than assumed - `GET /v1/forecast?...&current=temperature_2m`
+  returned `{"current":{"temperature_2m":18.5}}` for Delhi on 2026-12-16. 18.5C maps to
+  coldBoost 0, so a demo wired to the live service would show a cold factor of zero on every
+  card. Mock mode plus `POST /admin/weather/override` makes the cold factor demonstrable;
+  live mode stays one env var away and is the AWS default.
+- **A weather failure keeps the previous value**, rather than resetting the boost to 0. A
+  genuinely cold shelter must not drop down the task board because a third-party API had a
+  bad minute. The job reports the skip in its summary and logs it through the injected
+  `JobLogger`; it never throws.
+- **`shortageAlertedAt` is written with `attribute_not_exists`**, so once-only is a database
+  guarantee rather than bookkeeping, and the notification is sent only _after_ that write
+  succeeds. A duplicate row is invisible; a duplicate 3 a.m. alert is not.
+- **`expireClaims` restores `remaining` even on a cancelled request.** The brief implies
+  skipping cancelled requests, but rule 8's invariant counts CLAIMED claims whether or not
+  the request is cancelled, so leaving `remaining` alone would break it. Rule 8 wins; the
+  deviation is deliberate and tested.
+- **`POST /admin/reset-demo` answers 404, not 403, when `ALLOW_DEMO_RESET` is false** - the
+  same way `/auth/demo-login` hides itself on AWS. An endpoint that can delete every row
+  should not confirm it exists where it is switched off, not even to an admin.
+- **`peopleHelped` counts Completed requests only.** "Covered" means somebody promised, and
+  a promise has not warmed anybody. The known double-count (one shelter with three completed
+  requests contributes its `peopleCount` three times) is documented in `core/stats.ts`;
+  deduplicating by shelter would under-count a genuinely larger second intake.
+- **`/activity` over-fetches then filters.** Lab rows are dropped for everyone but an admin,
+  and filtering after the limit would hand a non-admin a short page whenever the Proof Lab
+  had been busy.
+
+## Verification (Phase 4)
+
+Run on 2026-12-16 against DynamoDB Local in Docker (`amazon/dynamodb-local`, healthy).
+
+| Command                                         | Result                                                             |
+| ----------------------------------------------- | ------------------------------------------------------------------ |
+| `npm run verify`                                | **pass**, exit 0                                                   |
+| `npx tsc --noEmit`                              | pass                                                               |
+| `npm run lint`                                  | pass - 0 problems                                                  |
+| `npm test`                                      | **388 passed** (385 backend, 3 frontend), 0 failed, ~506 s backend |
+| `npm audit --omit=dev` (after adding node-cron) | 0 vulnerabilities                                                  |
+| Open-Meteo endpoint and response shape          | verified live, not assumed                                         |
+| real server with `JOBS_ENABLED=true`            | see below                                                          |
+
+New tests by file: jobs-expire 9, jobs-weather 15, jobs-shortage 12, notifications 12,
+stats 16, admin 18, scheduler-local 8, access-patterns +2 (the USER GSI2 queries),
+config +7.
+
+Two tests exist because the first version of each proved nothing:
+
+- _expiry vs pickup._ Fired with `Promise.all`, the sweep won all six rounds, so every
+  assertion about the pickup winning was dead code. It is now three tests with deliberate
+  head starts (`expiry`, `pickup`, `none`), so both branches are proved independently and
+  the simultaneous case still asserts that exactly one of them applies, never both.
+- _the manual-trigger race._ Two `checkShortages` sweeps fired at the same instant: between
+  them they report three wins and three refusals, and `admin-demo` ends with exactly three
+  notifications - not six.
+
+`jobsEnabled` is forced to `false` in every test, so the cron path itself cannot be covered
+by the suite. It was checked by hand against the real entrypoint:
+
+```
+$ JOBS_ENABLED=true npx tsx src/http/server.ts
+[db] table WinterRelief already present
+[jobs] [job] expireClaims scheduled (* * * * *)
+[jobs] [job] updateWeather scheduled (*/30 * * * *)
+[jobs] [job] checkShortages scheduled (*/15 * * * *)
+[jobs] expireClaims: examined 0, changed 0          <- fired on the minute
+[jobs] [job] expireClaims finished in 15ms
+```
+
+## Known issues / deferred (Phase 4)
+
+- **`checkShortages` reads every request** from the `REQ_ALL` GSI2 partition on each run and
+  filters in memory. At demo scale that is a handful of rows; at real scale it wants either a
+  sparse "unalerted and urgent" index or a date-bounded query. Not built.
+- **No resume job for the Phase 3 invariant window** (see above). Phase 4 was the natural
+  place for it and it is still not built; the expiry sweep covers claims, not half-finished
+  reconciliations.
+- **The weather point for an area is the first shelter found in that area**, by org id. It
+  is deterministic but arbitrary: a large area with shelters far apart gets one reading.
+- **An override only holds until the next restart**, because `MockWeather` keeps it in
+  memory. Deliberate - it is a demo control, not state - but worth knowing before a judge
+  restarts the server mid-demo.
+- **`durationMs` on a manual job run uses `Date.now()`**, not the injected clock, so it
+  reports real elapsed time even when a test's clock is frozen. That is what it is for, but
+  it does mean the field is not reproducible.
+- **`scheduler-local.test.ts` uses real one-second timers** and takes about 12 s. There is
+  no fake-timer path through node-cron that would still prove `noOverlap` works.
+- 3 dev-only vulnerabilities remain in the build toolchain; nothing ships with them.
+
+# Phase 5 - frontend core
+
+React 18 + TypeScript + Tailwind 4 + react-router 7 + TanStack Query, 53 files under
+`frontend/src`. Every screen talks to the real API; nothing is stubbed.
+
+## Built
+
+- **API layer.** `src/api/types.ts` mirrors every response shape by hand from the routes.
+  `src/api/client.ts` has one `apiRequest<T>()`, the base URL from `VITE_API_URL` only, and
+  an `ApiError` carrying `status`, `code`, the parsed body, and the `isConflict` /
+  `isUnauthenticated` / `nextBest` the UI branches on. `src/api/queryClient.ts` never
+  retries a 4xx and never retries a mutation.
+- **Auth.** `AuthClient` interface, `LocalAuthClient` (demo-login + `restore()` via
+  `/auth/me`), a `CognitoAuthClient` that _rejects_ rather than pretend, `AuthContext`, and
+  `RequireAuth` / `RequireRole` guards in one place. Admin passes every role check.
+- **Login** with the four demo buttons, labelled sample data.
+- **Volunteer (mobile-first).** Task board with urgency chip (icon + label), cold note,
+  centre + km, stock there, an expandable "Why this match" panel rendering the API's
+  per-factor bars, a quantity stepper and Claim. My deliveries with the step tracker,
+  start-transit, proof upload via presigned PUT, and mark-delivered.
+- **Shelter.** New request form, request list, request detail with coverage bar, step
+  tracker, Edit need, Cancel behind an in-page confirm dialog, the proof photo once
+  delivered, and Confirm receipt.
+- **Centre (desktop-first).** Stock table with add/update, incoming claims with Confirm
+  pickup, and a ledger timeline whose running balance is computed on the client from the
+  deltas.
+- **Admin.** Read-only KPIs and the activity feed.
+- **Shared.** Notification bell with unread count, toasts derived from server
+  notifications, skeleton loaders, friendly empty states, an error boundary, and visible
+  focus rings throughout.
+- **Polling.** `usePageVisible` suspends the 5-second poll while the tab is hidden.
+
+## Key decisions
+
+- **The page owns a claim's outcome, not the card.** Settling a claim - won or lost -
+  usually takes the bundle off the next poll, which unmounts the card and would destroy the
+  answer the volunteer is reading. `TaskBoardPage` keeps a `SettledOutcome` per bundle and
+  hands it back to `TaskCard`, so neither the confirmation nor the designed lost-race
+  screen can be wiped by a refetch. Found in the browser, not in a test; both directions
+  now have regression tests.
+- **Writes invalidate with `refetchType: 'all'`.** The default `'active'` left the stock
+  table showing `reserved 40` after a pickup confirmed on a different page, because that
+  query was unmounted at the time.
+- **The ledger is grouped by item on the client.** The server's `runningAvailable` walks
+  every row for a centre without grouping, so on a mixed-item ledger it is a cross-item
+  total. A test pins both readings so the divergence cannot drift unnoticed.
+- **No `GET /catalog` exists**, so `src/lib/catalog.ts` mirrors the seed list. The server
+  is still the validator and returns `ITEM_NOT_FOUND`.
+- **No `GET /requests/:id` exists**, so shelter detail composes `GET /requests` and
+  `GET /claims`. No backend change was made for the frontend.
+- **`VITE_API_URL` is pinned in `vite.config.ts` `test.env`**, because `frontend/.env` is
+  gitignored and the client tests would otherwise fail on a clean checkout.
+- **`data-bundle` on every card view** gives the browser walkthrough a stable handle. The
+  board re-sorts on each poll, so locating a card by position silently follows a different
+  one - which is what first masked the lost-race bug.
+
+## Verification
+
+| Check                                                                   | Result                                                                                                                                 |
+| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run verify` (typecheck + lint + tests)                             | see the run below                                                                                                                      |
+| Frontend unit tests                                                     | 42 (15 client, 17 TaskCard, 7 ledger, 3 text)                                                                                          |
+| Volunteer claim -> centre pickup -> transit -> proof -> shelter confirm | passed in real Chrome                                                                                                                  |
+| Designed 409 lost-race screen, two tabs racing the same bundle          | passed: exactly one won, exactly one lost, next best offered and claimable, no retry offered, screen survives 2+ polls                 |
+| Shelter Edit need 50 -> 20                                              | passed: claim trimmed to 20, toast "30 blankets returned to stock."                                                                    |
+| Shelter Cancel                                                          | passed: dialog warned "1 volunteer delivery will be trimmed", claim trimmed, toast "Request cancelled. 20 blankets returned to stock." |
+| Stock conservation after both                                           | ledger 60 - 50 - 10 + 30 + 20 = available 50 / reserved 10, matching the stock table exactly                                           |
+| Console errors / 404s on a full walkthrough                             | none                                                                                                                                   |
+| `npm audit --omit=dev` (frontend)                                       | 0 vulnerabilities                                                                                                                      |
+
+## Known issues / deferred (Phase 5)
+
+- **`src/lib/catalog.ts` duplicates the seed catalogue.** It will drift the moment an item
+  is added server-side. A `GET /catalog` endpoint is the fix; deferred to Phase 6.
+- **The admin page is read-only.** Verify-org, run-job and reset-demo are exposed by the
+  API and have no UI yet.
+- **The volunteer's location is the seeded profile position** unless they press "Use my
+  location". There is no map view.
+- **`CognitoAuthClient` is a stub that throws.** Deliberate - a stub that signed somebody
+  in would be exactly the fake success rule 1 forbids - but it means the AWS phase has real
+  work here, not a swap.
+- **The proof photo seeded by the Phase 3 fixture is not a decodable JPEG** (`FF D8 FF`
+  plus padding). It passes the server's magic-byte check and returns HTTP 200, but no
+  browser can render it. `ProofPhoto` now says so instead of showing a blank rectangle; the
+  fixture itself is still wrong and should be replaced with a real image.
+- **No end-to-end test in CI.** The browser walkthroughs were driven manually with
+  playwright-core from a scratch directory; they are not in the repo and do not run in
+  `npm run verify`.
+
+# Phase 6 - showpiece features
+
+The Proof Lab, the admin dashboard with a live map, the cold-snap control, expiry
+countdowns and verified badges. One new backend capability; everything else was already
+on the API.
+
+## Built
+
+- **`POST /lab/reset`, `GET /lab/state`** (`src/http/routes/lab.ts`) and `src/core/lab.ts`.
+  A NARROW reset: it restores
+  `centre-lab` to 10 blankets, reopens `req-lab-blanket`, deletes the lab claims and
+  writes an `ADJUSTMENT` ledger row for the movement. `resetDemoData` wipes the whole
+  table, which mid-demo would destroy a delivery in progress.
+- **Proof Lab page** (`/proof-lab`, admin and volunteer). Fires 20 real claims of 10 at a
+  centre holding 10, reads `/stats` either side, and shows successes, refusals, stock
+  left, failures, the counter delta, and a table of all 20 with latency.
+- **Admin dashboard rewritten.** Four KPI tiles, a Leaflet + OpenStreetMap map with
+  centre/shelter pins and dashed lines for deliveries in motion, the shortages table, the
+  5-second activity feed, the verify-organisations list, the cold-snap control, and
+  reset-demo behind an in-page confirm.
+- **Expiry countdown** on CLAIMED deliveries, ticking once a second.
+- **Verified badges** on shelter and centre names: task board, my deliveries, shelter
+  request detail, shortages table, verify list, map popups.
+- **`vol-lab`**, a seeded Proof Lab volunteer, and `lab?: boolean` on `User`.
+- **The cold factor now names the temperature.** `scoring.ts` takes the AREA row's own
+  reason, so a card reads "Cold area 1C (+20)" rather than only that a boost applied.
+
+## Key decisions
+
+- **The Proof Lab fires as `vol-lab`, not `vol-demo`.** `POST /claims` is volunteer-only,
+  so an admin cannot fire the burst with their own token, and reusing the demo volunteer
+  would drop 20 lab claims into a deliveries list a judge will open.
+- **The lab routes are open to a volunteer as well as an admin**, and live at `/lab/*`
+  rather than `/admin/lab/*`. A volunteer who could fire the burst but not reset it got
+  exactly one run and then a 403, and could not see the stock figure at all. Widening the
+  role is safe because neither route takes a body, a parameter or a query: they address
+  `centre-lab` and `req-lab-blanket` by constant, so there is no input to steer at real
+  data. A centre and a shelter still get 403. **This is an authz widening and worth a
+  second opinion** - say the word and it goes back to admin-only.
+- **`/lab/reset` is NOT behind `ALLOW_DEMO_RESET`.** That flag guards wiping the whole
+  table; this touches lab fixtures only, and the Proof Lab must work wherever it is
+  deployed.
+- **The UI never says the 20 claims were simultaneous.** A browser opens a limited number
+  of connections per origin, so they are issued as fast as it can. The footer and the
+  demo script both say so. The race is still settled by one transaction per claim, and
+  the observed latencies (2.3 s rising to 12.8 s) show the server serialising them.
+- **`conflictsPrevented` counts Proof Lab races.** That is in tension with rule 13's "lab
+  data hidden from KPIs", but it is the number the Proof Lab exists to move, so the
+  behaviour is kept and the tile says "Proof Lab runs included" rather than hiding it.
+- **`react-leaflet@4`, not 5.** v5 requires React 19; the app is on 18. Pinned rather
+  than forced with `--legacy-peer-deps`.
+- **Verified status is resolved client-side** from a cached `GET /orgs`, rather than
+  widening the task, claim and request payloads with a flag four endpoints would have to
+  maintain.
+
+## Bugs found and fixed during verification
+
+- **`useInvalidateAfterWrite` never invalidated `qk.orgs()`.** Verifying an organisation
+  returned 200 and the UI did not move - no badge, no list change. Found by tracing the
+  request in the browser, because the response looked correct.
+- **`WeatherOverrideResponse` was the wrong shape.** The route nests the area row under
+  `area`; the toast read `[object Object] set to undefined°C`. Corrected against the live
+  response.
+- **The demo script quoted a score of 82 with cold 20/20** for fresh sample data. The real
+  figure is 62 with cold 0 - the cold boost only exists once an admin forces a snap. The
+  script now shows that happening on camera instead of asserting a number that was wrong.
+
+## Verification
+
+| Check                                   | Result                                                                                                                                                                                                                                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run verify`                        | see the run below                                                                                                                                                                                                                                                              |
+| `test/lab-reset.test.ts`                | 10/10 - restores, idempotent, re-runnable, ledger row written and none when nothing moved, reopens a cancelled lab request, leaves real data alone, open to a volunteer, closed to centre/shelter/anonymous, `/lab/state` reports lab fixtures only, works with demo-reset off |
+| `test/scoring.test.ts`                  | 29/29 (3 new, for the cold reason wording)                                                                                                                                                                                                                                     |
+| `ProofLabResults.test.tsx`              | 6/6 - the 1/19 summary, counter delta, no invented figures, all 20 rows, network failures counted apart from refusals, no "simultaneous" claim                                                                                                                                 |
+| `ExpiryCountdown.test.tsx`              | 7/7 on fake timers - ticks, expires and stays expired, already-expired, polite live region, clears its interval                                                                                                                                                                |
+| **Proof Lab x5 in real Chrome**         | **all 5: 1 success / 19 conflicts / 0 stock / 0 failures.** Counter 0 -> 19 -> 38 -> 57 -> 76 -> 95, +19 every time                                                                                                                                                            |
+| Admin dashboard in real Chrome          | 10 map tiles, 6 pins, 0 Proof Lab pins, shortages sorted Critical -> Low, 10 verified badges, no console errors                                                                                                                                                                |
+| Verify toggle in real Chrome            | off and back on, following one named org (the list re-sorts, so position is not an identity)                                                                                                                                                                                   |
+| Cold snap in real Chrome                | Okhla to 1C -> volunteer card moved 62 to 82 within one poll; with the reason wired through, the card reads "Cold area 4C (+20)"                                                                                                                                               |
+| Map delivery lines in real Chrome       | a claim in motion drew 1 dashed line, caption "1 delivery in progress"                                                                                                                                                                                                         |
+| Proof Lab as a VOLUNTEER in real Chrome | reset works, 1 success / 19 conflicts / stock 0, counter +19 - the same as an admin sees                                                                                                                                                                                       |
+| Expiry countdown in real Chrome         | "Held for 14m 54s" -> "14m 50s"                                                                                                                                                                                                                                                |
+| `npm audit --omit=dev`                  | 0 vulnerabilities, Leaflet included                                                                                                                                                                                                                                            |
+
+## Known issues / deferred (Phase 6)
+
+- **The burst takes about 13 seconds against DynamoDB Local**, latencies climbing from
+  2.3 s to 12.8 s as the transactions serialise. Honest, and it demonstrates the
+  serialisation, but it is a long pause on video. Real DynamoDB would be far faster.
+- **The map needs the network** for OpenStreetMap tiles. Pins still render over a plain
+  background and the caption says tiles failed, but an offline demo loses the basemap.
+- **The browser cannot issue 20 truly parallel requests** over HTTP/1.1. The backend's
+  `claim-concurrency.test.ts` remains the real parallel proof.
+- **`conflictsPrevented` has no lab-free variant.** A judge who runs the Proof Lab five
+  times inflates a headline KPI to 95. Labelled, not solved.
+- **The volunteer's Proof Lab was broken until late in the phase.** Reset 403'd and the
+  stock tile showed a dash, because the only lab routes were admin-only. Found by opening
+  the page as a volunteer, which the earlier runs never did.
+- **Running a job by hand is still not in the UI** (`POST /admin/jobs/:name/run` exists).
+  Expiry cannot be demonstrated without waiting for cron or using curl.
+- **No end-to-end test in CI.** The browser walkthroughs are driven from a scratch
+  directory with playwright-core and are not part of `npm run verify`.
+
+---
+
+# Phase 7 - polish and local hardening
+
+Scope: Hindi alongside English on the screens a judge will open, a Playwright suite
+against the running local stack, and a hostile audit of the whole repo with the critical
+and high findings fixed and covered by a test.
+
+## What was built
+
+### i18n (English + हिन्दी)
+
+- `frontend/src/i18n/index.ts` - `initI18n()`, the language list, `localStorage`
+  persistence (`winterrelief.lang`) and `<html lang>` syncing.
+- `frontend/src/i18n/locales/en.json` and `hi.json` - 315 keys each, same key set,
+  same placeholders. `frontend/src/i18n/i18n.test.ts` fails the build if they diverge, if
+  a `{{placeholder}}` is dropped in translation, or if a Hindi value is still its English
+  original.
+- `LanguageSwitcher.tsx` in the app header and above the fold on the login screen.
+- Translated: login, task board and claim flow (including the lost-race screen and the
+  quantity stepper), request form, request list and request detail, my deliveries, the
+  admin dashboard tiles and panels, the alert bell, step tracker, urgency chips, the "why
+  this match" panel, the coverage bar, toasts, confirm dialogs, the proof uploader and the
+  proof photo, and all error text. (The last few came out of finding 10, below: the first
+  pass of this list was wider than the code.)
+- **Item names are not in the bundles.** `GET /catalog` (new, in `http/routes/public.ts`)
+  serves `nameEn` / `nameHi` from DynamoDB; `hooks/useCatalogNames.ts` indexes it and
+  `lib/catalog.ts` resolves a name for the active language. The hardcoded `CATALOG` map in
+  the frontend is gone.
+- Error wording is translated **by code**, not by trusting the server's English sentence:
+  `ErrorText.tsx` looks up `errors.<CODE>` and falls back to the server's message only for
+  a code it does not know.
+
+### Playwright E2E (`e2e/`, 6 tests)
+
+| Spec                    | What it proves                                                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `a-full-flow.spec.ts`   | claim → picked up → in transit → proof photo → delivered → confirmed, across three browser contexts, asserting the stock columns and the derived request status at each step            |
+| `b-race.spec.ts`        | two volunteers, one blanket: exactly one wins, the loser gets the designed lost-race screen with the next best bundle and then claims it                                                |
+| `c-reconcile.spec.ts`   | a shelter lowers its need while the volunteer is in transit; the volunteer's browser learns of it through the 5-second alert poll with no reload, and the surplus returns to the centre |
+| `d-idempotency.spec.ts` | double-clicking Claim books one bundle; reloading mid-claim and claiming again replays the same `claimId` and books nothing twice                                                       |
+| `e-language.spec.ts`    | the Hindi switch reaches the real screens, survives a reload, shows catalog names in Hindi and leaks no translation keys                                                                |
+
+The suite runs its own API on port 3100 and web server on 5174 against a separate
+`WinterRelief-e2e` table, with `JOBS_ENABLED=false` so nothing expires mid-test. All
+fixture data is created through the real API with real tokens - no spec writes a row
+straight into DynamoDB, because a spec that did could set up a state the endpoints would
+never allow and then prove nothing.
+
+## Hostile audit
+
+Severity is about what a judge or a hostile user could actually do to the running local
+stack. Everything critical and high is fixed with a test that fails without the fix.
+
+| #   | Severity     | Where                                                                                                                       | Finding                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Status                |
+| --- | ------------ | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 1   | **CRITICAL** | `backend/src/http/routes/centre.ts` (old `POST /centre/stock`)                                                              | Stock donations and withdrawals did **read-then-write**: read the row, compute `available` in JS, `put` the whole row back with **no condition**, carrying a stale `reserved`. Two concurrent donations lost one; a donation racing a claim **erased the reservation**, so reserved goods could be claimed a second time. Straight breach of AGENTS.md rule 2.                                                                                                                                                                                    | **FIXED**             |
+| 2   | **HIGH**     | `frontend/src/pages/TaskBoardPage.tsx` (old `crypto.randomUUID()` per render)                                               | The idempotency key was minted fresh, so a reload mid-claim or a resubmit produced a **new** `claimId` and the server, correctly, booked a **second** claim. The key existed but was being thrown away.                                                                                                                                                                                                                                                                                                                                           | **FIXED**             |
+| 3   | MEDIUM       | `backend/src/core/schemas.ts:27`, `backend/src/core/proof.ts:58`                                                            | `idSchema` allowed `/` and `..`, so `claimId: '../../evil'` was accepted (201 Created) and `buildProofKey` composed a traversal path. The disk adapter refused it, but by throwing a raw `Error` - a 500, not a 400.                                                                                                                                                                                                                                                                                                                              | **FIXED**             |
+| 4   | MEDIUM       | `backend/src/core/reconcile.ts:325`                                                                                         | `trimOne` notifies **outside** the transaction. A notifier failure after the stock has gone back aborts the reconcile mid-way: the goods are returned but the volunteer is never told.                                                                                                                                                                                                                                                                                                                                                            | Accepted for v1-local |
+| 5   | LOW          | `backend/src/core/lifecycle.ts:243`                                                                                         | `CONFIRMED` updates the request with a `claim.qty` read earlier in the handler, unconditionally. Not exploitable, because rule 9 forbids trimming a DELIVERED or CONFIRMED claim, so that qty cannot change under it - but it is the one place that trusts a read.                                                                                                                                                                                                                                                                                | Accepted, documented  |
+| 6   | LOW          | `backend/src/core/jobs/expire-claims.ts:116`                                                                                | Expiry adds `claim.qty` back to `remaining` unconditionally. Safe for the same reason, and the job holds the only path out of CLAIMED.                                                                                                                                                                                                                                                                                                                                                                                                            | Accepted, documented  |
+| 7   | LOW          | `backend/src/http/routes/centre.ts:80`                                                                                      | `GET /centre/stock?centreId=<malformed>` silently falls back to the caller's **own** org instead of answering 400. Confusing, not insecure: cross-org reads are still blocked by `assertOwnOrg`.                                                                                                                                                                                                                                                                                                                                                  | Accepted              |
+| 8   | LOW          | `backend/src/core/claim.ts:105`                                                                                             | `CLAIM_OWNED_BY_ANOTHER_VOLUNTEER` tells a caller that a `claimId` exists. The keys are client-generated UUIDs, so this is not an enumeration route.                                                                                                                                                                                                                                                                                                                                                                                              | Accepted              |
+| 9   | MEDIUM       | `backend/test/storage-contract.ts:72`                                                                                       | The shared Storage contract asserted `expiresAt > Date.now()` while the harness runs on a **FakeClock pinned to 2026-12-16T12:00Z**. It passed on the day it was written and failed the next morning - a red suite for anyone who clones the repo later, which is exactly what a judge does.                                                                                                                                                                                                                                                      | **FIXED**             |
+| 10  | MEDIUM       | 9 frontend components, incl. `components/CoverageBar.tsx:24`, `pages/AdminPage.tsx:189`, `components/ProofUploader.tsx:100` | **My own i18n claim was over-stated.** Auditing it with a grep for English literals in `aria-label`, `title`, `busyLabel` and JSX text found untranslated copy on screens this phase had listed as translated: the coverage bar legend ("Received", "On the way", "Still open"), the request-detail not-found state, three admin panel titles and the activity empty state, both nav landmarks, the toast region and dismiss labels, the confirm dialog "Keep it" / "Working…", the verified badge, and the whole proof uploader and proof photo. | **FIXED**             |
+| 11  | LOW          | `backend/src/http/routes/requests.ts` (`POST /requests`)                                                                    | Only claims carry an idempotency key. Every mutating button disables itself while its request is in flight (`components/Button.tsx:39`), so a double click cannot fire twice, but a **reload mid-create** followed by a resubmit can produce a duplicate request. Accepted: it is visible to the shelter that owns it and cancellable, and it moves no goods - a duplicate claim would, which is why that path has the key.                                                                                                                       | Accepted              |
+| 12  | INFO         | `/lab/*`                                                                                                                    | Open to volunteer as well as admin (Phase 6 asked for a second opinion). Verdict: acceptable. Neither route takes a body, a parameter or a query - they address `centre-lab` and `req-lab-blanket` by constant - so there is no input to steer at real data.                                                                                                                                                                                                                                                                                      | Left as-is            |
+
+Checked and **clean**:
+
+- **Secrets**: `grep` for `aws_secret`, `AKIA`, `BEGIN RSA`, `private_key` and password
+  literals over every source file, and `git ls-files` for `.env`, `.pem`, credential and
+  secret filenames. Nothing. `.env` is gitignored; `DEFAULT_SIGNING_SECRET` is a published
+  placeholder that `config.ts` **rejects** when `APP_ENV=aws`.
+- **Hexagonal boundaries**: machine-enforced by `eslint.config.js` and proven by
+  `backend/test/boundary.test.ts`. The only layering problem found was business logic
+  living in the `/centre/stock` route, which finding 1's fix removes.
+- **IDOR**: every route resolves role, `userId` and `orgId` from the verified token and
+  calls `assertOwnOrg` / an ownership check before touching a row;
+  `backend/test/authz.test.ts` covers the cross-org attempts.
+- **Claim transaction**: still one `TransactWriteItems` with the four ops in the required
+  order, and `claim-concurrency.test.ts` still proves 1 winner / N-1 conflicts.
+
+### Fixes, and the tests that prove them
+
+- **`backend/src/core/stock.ts` (new).** `adjustStock()` does a delta as an atomic
+  conditional `ADD` (`available >= -delta` when negative), a `setTo` as a `SET` pinned to
+  the value it read, and a missing row as a `put` with `attribute_not_exists(PK)`. The
+  ledger row is in the **same** transaction, it **never writes `reserved`**, it retries a
+  conflict 4 times and then answers `TRANSACTION_CONFLICT`, and it re-reads the row
+  afterwards so the response is the truth rather than the assumption.
+  `backend/test/stock-race.test.ts` (5 tests). Against the old code the same tests report
+  _"expected 70 to be 110"_ - five parallel +10 donations lost four of five - and
+  _"expected +0 to be 5"_ for a reservation erased by a donation.
+- **`frontend/src/lib/claim-key.ts` (new).** One `claimId` per
+  (volunteer, request, centre) held in `sessionStorage`, released only when the server has
+  settled the claim, and cleared on sign-out. `claim-key.test.ts` (5 tests) plus
+  `e2e/d-idempotency.spec.ts`.
+- **`idSchema` tightened** to `/^[A-Za-z0-9][A-Za-z0-9._-]*$/` with a shared `isSafeId`,
+  and `buildProofKey` / `isProofKeyForClaim` now refuse an unsafe id before composing a
+  key. `backend/test/hostile-input.test.ts` (9 tests) - all nine fail without the fix.
+- **The i18n gaps (finding 10) are closed**: 315 keys per locale now, same key set, same
+  placeholders, checked by `i18n.test.ts` and by a grep that is now clean. The proof
+  uploader and the proof photo are translated too, which the plan had put out of scope.
+- **`GET /catalog` + `vol-demo-2`** covered by `backend/test/catalog.test.ts` (4 tests),
+  including that the Hindi names really are Devanagari.
+- **The Storage contract now judges expiry against the harness's OWN clock**
+  (`StorageHarness.now()`), and additionally asserts the gap is the TTL that was asked
+  for. The assertion got stronger, not weaker: it would have caught a default TTL too.
+  `test/storage-local.test.ts` 15/15.
+
+## Key decisions
+
+- **Alert and activity-feed sentences stay English in v1-local.** The server composes and
+  stores them (`"4 blankets returned to stock: Okhla Night Shelter (sample) reduced how
+many it needs. You are now delivering 2."`). Real Hindi there means migrating
+  `Notification.message` and `ActivityEntry.text` to a `kind` + structured params and
+  translating in the client - a data-model change across `core/activity.ts`, the notifier,
+  three jobs and `reconcile.ts`. Out of place in a hardening phase; recorded as a known
+  gap instead of faked.
+- **Item names come from DynamoDB, not from the locale files.** A new item must not need a
+  frontend release, and the catalog already held `nameEn` / `nameHi`.
+- **A second sample volunteer, `vol-demo-2`.** "Two volunteers, one bundle" is the pitch;
+  racing one account against itself in two tabs would not show it.
+- **`TaskCard` renders the quantity the SERVER booked**, not the quantity requested. On a
+  replay the card says 2 when the stepper offered 4, with the line "nothing was booked
+  twice". The UI never asserts an outcome it was not told (rule 1).
+- **Hindi nouns are never pluralised.** `lib/text.ts` takes the language, because
+  `"कंबलs"` is not a word.
+- **`npm run verify` now also typechecks `e2e/`** (`tsconfig.e2e.json`), which no
+  workspace config covered. `npm run verify:all` adds the browser suite, kept separate
+  because it needs Docker and an installed Chromium.
+- **E2E runs on its own ports and its own table.** A judge mid-demo must not have their
+  data reset by a test run.
+- **Playwright talks to `localhost`, not `127.0.0.1`.** Vite binds to `localhost`, which
+  resolves to `::1` first on Windows, so probing the IPv4 literal timed out against a
+  server that was up.
+
+## Bugs found and fixed during verification
+
+- **The stock race (finding 1) was proven, not assumed.** The old implementation was
+  restored temporarily and the new tests run against it; both failed exactly as predicted.
+- **`frontend/src/test/setup.ts` could not initialise i18n in `beforeAll`** - "Vitest
+  failed to find the runner", 8 suites failed to collect. It is a top-level `await` now,
+  with a comment saying why.
+- **`TaskCard` broke 15 tests** when it was given a catalog hook: it is a presentational
+  component with no provider in its tests. The `Task` payload already carries
+  `itemNameEn` and `itemNameHi`, so the card needs no query at all.
+- **`t('board.claimedToast', { count: '3 blankets' })` would not typecheck.** i18next
+  reserves `count` for pluralisation and types it as a number; the placeholder is
+  `{{what}}`.
+- **My own race spec had the loser inverted** (`aWon ? pageA : pageB`) and passed its
+  earlier assertions anyway. The screenshot showed the winner's screen being asked for the
+  lost-race text.
+- **`stock-race.test.ts` first asserted 5 DONATION ledger rows and saw 6.** The seed writes
+  its own. The _test_ was fixed to count the delta from a snapshot, not the code.
+- **A full `npm run verify` found a failing backend test that nothing had changed**:
+  `storage-contract.ts` had a wall-clock assertion against a pinned FakeClock (finding 9).
+  It broke at midnight, not because of this phase's work.
+- **`npm run ddb:up` mid-run recreates the container and kills every connection.** A
+  verify run overlapped with a Playwright run that started with `ddb:up`: 38 backend tests
+  failed with socket hang-ups, ECONNRESETs and 500s, and `docker ps` showed the container
+  "Up 3 minutes". Nothing was wrong with the code; the run was void. `verify:all` had the
+  same flaw in miniature - it brought DynamoDB up BETWEEN the unit tests and the E2E suite,
+  although the backend suites need it too - so the script now brings it up first:
+  `ddb:up && ddb:wait && verify && e2e`.
+- **Spec (a) waited for nothing at the pickup step.** It matched `/Picked up/`, which the
+  step tracker displays as a step name at all times, so the stock was read while the PATCH
+  was still in flight; under load it saw `reserved: 6`. It now waits for the Confirm pickup
+  button to disappear and polls the stock. The earlier "fix" of the proof-button selector
+  was also a silent no-op - the pattern did not match the prettier-formatted source and the
+  test passed only because the old regex was loose enough.
+- **A piped verify hides its exit code.** `npm run verify | tail` reports the exit status
+  of `tail`. npm itself runs every workspace and then exits 1 if any of them failed -
+  checked with a throwaway script in each workspace - so the chain is sound; the
+  measurement was not. Read the log, not the pipe.
+
+## Verification
+
+Real output, from a run with nothing else touching DynamoDB Local.
+
+| Check                                 | Result                                                                                                                                                                                          |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run verify`                      | **exit 0.** typecheck (backend, frontend, scripts) + `typecheck:e2e` + `eslint .` clean; backend **34 files / 416 tests passed** (591 s); frontend **9 files / 71 tests passed** (13 s)         |
+| `npx playwright test`                 | **6 passed (1.0 min)** - all five specs, run after the i18n patch                                                                                                                               |
+| `a-full-flow.spec.ts --repeat-each=3` | 3 passed (41 s), after the pickup-wait fix                                                                                                                                                      |
+| `backend/test/stock-race.test.ts`     | 5/5. Against the pre-fix route: _"expected 70 to be 110"_ and _"expected +0 to be 5"_                                                                                                           |
+| `backend/test/hostile-input.test.ts`  | 9/9. All nine fail against the pre-fix `idSchema` (`../../evil` was a 201)                                                                                                                      |
+| `backend/test/catalog.test.ts`        | 4/4 - `nameEn`/`nameHi` served, Devanagari asserted, open to every signed-in role, 401 anonymous, `vol-demo-2` can sign in and claim                                                            |
+| `backend/test/storage-local.test.ts`  | 15/15 after the clock fix (1 failed before it)                                                                                                                                                  |
+| `frontend/src/i18n/i18n.test.ts`      | 5/5 - identical key sets, identical placeholders, no untranslated Hindi value                                                                                                                   |
+| `frontend/src/lib/claim-key.test.ts`  | 5/5 - same key across a reload, separate keys per bundle and per volunteer, fresh key after settle, cleared on sign-out                                                                         |
+| Locale parity, checked by hand        | 315 keys in each file, zero key differences, zero placeholder differences, one deliberate identical value (`requests.detailTitle` is `"{{count}} × {{item}}"` in both)                          |
+| Secrets scan                          | `grep` for `aws_secret`, `AKIA`, `BEGIN RSA`, `private_key`, password literals over all sources; `git ls-files` for `.env`, `.pem`, credential and secret names - **nothing**                   |
+| `npm run format:check`                | 5 pre-existing files are unformatted (`AGENTS.md`, `docs/DATA_MODEL.md`, `eslint.config.js`, `frontend/index.html`, `frontend/src/index.css`). Untouched by this phase and not part of `verify` |
+
+## Known issues / deferred (Phase 7)
+
+- **Alert and activity-feed prose is English in both languages** (see the decision above).
+  A Hindi reader gets Hindi chrome and English sentences inside the bell.
+- **Not translated**: the Proof Lab page, the three centre pages' chrome (item names there
+  do follow the language), and the seeded organisation names, which are sample data rows
+  rather than UI copy.
+- **Chromium only.** `npx playwright install chromium` is a manual step; no `postinstall`
+  browser download, and no Firefox or WebKit project.
+- **The E2E suite needs Docker.** `npm run verify` stays browser-free on purpose;
+  `verify:all` is the one that needs a container and a browser.
+- **Findings 4-8 are accepted, not fixed**, and are listed above with the reasoning.
+- **No CI workflow.** `verify:all` is the thing a CI job would run; nothing runs it
+  automatically yet.
+
+## Next: Phase 8
+
+AWS adapters behind the same ports: Cognito, S3, SNS, EventBridge, EMF metrics, and the
+shared port contract tests run a second time against them.

@@ -1,0 +1,158 @@
+/**
+ * Where the need is: centres, shelters and the deliveries moving between them.
+ *
+ * Leaflet with OpenStreetMap tiles. Proof Lab pins never reach this component -
+ * the server already strips them for non-admins, and the admin dashboard
+ * filters them out too, because rule 13 keeps lab fixtures off the map.
+ *
+ * Tiles need the network. If they do not load the markers still render over a
+ * plain background, and the caption says so rather than leaving a judge
+ * staring at grey squares wondering what broke.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from 'react-leaflet';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import type { Claim, Org } from '../api/types.js';
+
+/**
+ * Leaflet's default marker images are resolved relative to the CSS, which
+ * breaks under a bundler. Inline SVG pins avoid the broken-image icon and let
+ * centres and shelters be told apart by shape as well as colour.
+ */
+function pin(fill: string, glyph: string): L.DivIcon {
+  return L.divIcon({
+    className: '',
+    html: `<span style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:#fff;font:600 11px/1 Inter,sans-serif;box-shadow:0 1px 4px rgba(11,31,51,.45);border:2px solid #fff">${glyph}</span>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -13],
+  });
+}
+
+const CENTRE_PIN = pin('#0B1F33', 'C');
+const SHELTER_PIN = pin('#F5A524', 'S');
+
+/** Keeps every pin in view when the data arrives or changes. */
+function FitToPins({ points }: { points: [number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points.length === 0) return;
+    map.fitBounds(L.latLngBounds(points), { padding: [36, 36], maxZoom: 14 });
+  }, [map, points]);
+  return null;
+}
+
+export interface OrgMapProps {
+  orgs: readonly Org[];
+  /** Claims still in motion; drawn as a line from centre to shelter. */
+  activeClaims?: readonly Claim[];
+  /** reqId -> shelterId, so a claim can find its destination. */
+  shelterOfRequest?: (requestId: string) => string | undefined;
+}
+
+export function OrgMap({ orgs, activeClaims = [], shelterOfRequest }: OrgMapProps) {
+  const [tilesFailed, setTilesFailed] = useState(false);
+
+  // Rule 13: lab fixtures are never pins, whoever is looking.
+  const visible = useMemo(() => orgs.filter((o) => o.lab !== true), [orgs]);
+  const byId = useMemo(() => new Map(visible.map((o) => [o.orgId, o] as const)), [visible]);
+
+  const points = useMemo(() => visible.map((o) => [o.lat, o.lng] as [number, number]), [visible]);
+
+  const routes = useMemo(() => {
+    if (!shelterOfRequest) return [];
+    return activeClaims
+      .filter((c) => c.lab !== true)
+      .map((c) => {
+        const centre = byId.get(c.centreId);
+        const shelter = byId.get(shelterOfRequest(c.requestId) ?? '');
+        if (!centre || !shelter) return null;
+        return {
+          claimId: c.claimId,
+          from: [centre.lat, centre.lng] as [number, number],
+          to: [shelter.lat, shelter.lng] as [number, number],
+          label: `${c.qty} × ${c.itemId}: ${centre.name} → ${shelter.name}`,
+        };
+      })
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+  }, [activeClaims, byId, shelterOfRequest]);
+
+  if (visible.length === 0) {
+    return (
+      <div className="flex h-80 items-center justify-center rounded-xl border border-navy/10 bg-ice/50 text-sm text-navy/60">
+        No organisations to show yet.
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="h-80 overflow-hidden rounded-xl border border-navy/10 sm:h-96">
+        <MapContainer
+          center={[visible[0]?.lat ?? 28.61, visible[0]?.lng ?? 77.21]}
+          zoom={12}
+          scrollWheelZoom={false}
+          style={{ height: '100%', width: '100%' }}
+          attributionControl
+        >
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            eventHandlers={{
+              tileerror: () => {
+                setTilesFailed(true);
+              },
+            }}
+          />
+          <FitToPins points={points} />
+
+          {routes.map((r) => (
+            <Polyline
+              key={r.claimId}
+              positions={[r.from, r.to]}
+              pathOptions={{ color: '#F5A524', weight: 3, dashArray: '6 6' }}
+            >
+              <Popup>{r.label}</Popup>
+            </Polyline>
+          ))}
+
+          {visible.map((o) => (
+            <Marker
+              key={o.orgId}
+              position={[o.lat, o.lng]}
+              icon={o.type === 'centre' ? CENTRE_PIN : SHELTER_PIN}
+            >
+              <Popup>
+                <strong>{o.name}</strong>
+                <br />
+                {o.type === 'centre' ? 'Donation centre' : 'Shelter'} · {o.area}
+                <br />
+                {o.verified ? 'Verified by an admin' : 'Not yet verified'}
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+      </div>
+
+      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-navy/60">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-navy" aria-hidden="true" />
+          Donation centre
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-block h-3 w-3 rounded-full bg-amber" aria-hidden="true" />
+          Shelter
+        </span>
+        {routes.length > 0 ? <span>{routes.length} delivery in progress</span> : null}
+        <span>Sample data. Proof Lab sites are not shown.</span>
+        {tilesFailed ? (
+          <span className="font-semibold text-urgency-high">
+            Map tiles could not load - the pins are still accurate.
+          </span>
+        ) : null}
+      </p>
+    </div>
+  );
+}

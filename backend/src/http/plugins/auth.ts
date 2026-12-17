@@ -1,0 +1,98 @@
+/**
+ * Authentication and authorisation (AGENTS.md rule 11).
+ *
+ * Role, userId and orgId come ONLY from the verified token. Nothing here ever
+ * reads an identity from the body or the query string.
+ */
+
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import fp from 'fastify-plugin';
+import type { Auth, Principal, Role } from '../../ports/auth.js';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    /** Set by `authenticate`. Absent on unauthenticated routes. */
+    principal?: Principal;
+  }
+  interface FastifyInstance {
+    authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+  }
+}
+
+function bearerToken(request: FastifyRequest): string | undefined {
+  const header = request.headers.authorization;
+  if (!header) return undefined;
+  const [scheme, token] = header.split(' ');
+  if (!scheme || scheme.toLowerCase() !== 'bearer' || !token) return undefined;
+  return token;
+}
+
+export const authPlugin = fp(async function authPlugin(
+  app: FastifyInstance,
+  opts: { auth: Auth },
+): Promise<void> {
+  app.decorateRequest('principal', undefined);
+
+  app.decorate('authenticate', async function authenticate(request, reply) {
+    const token = bearerToken(request);
+    if (!token) {
+      await reply.code(401).send({ error: 'UNAUTHENTICATED', message: 'Missing bearer token.' });
+      return;
+    }
+    try {
+      request.principal = await opts.auth.verify(token);
+    } catch {
+      await reply
+        .code(401)
+        .send({ error: 'UNAUTHENTICATED', message: 'Invalid or expired token.' });
+    }
+  });
+});
+
+/** Returns the principal, or throws if the route forgot `authenticate`. */
+export function principalOf(request: FastifyRequest): Principal {
+  if (!request.principal) {
+    throw new Error('Route is missing the authenticate preHandler');
+  }
+  return request.principal;
+}
+
+/** preHandler factory: 403 unless the caller holds one of these roles. */
+export function requireRole(...roles: Role[]) {
+  return async function roleGuard(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+    const principal = request.principal;
+    if (!principal) {
+      await reply.code(401).send({ error: 'UNAUTHENTICATED', message: 'Missing bearer token.' });
+      return;
+    }
+    if (!roles.includes(principal.role)) {
+      await reply.code(403).send({
+        error: 'FORBIDDEN',
+        message: `This action requires one of: ${roles.join(', ')}.`,
+      });
+    }
+  };
+}
+
+/**
+ * Ownership check (no IDOR). Admins pass; everyone else must belong to the org
+ * they are acting on.
+ */
+export function assertOwnOrg(principal: Principal, orgId: string): void {
+  if (principal.role === 'admin') return;
+  if (principal.orgId !== orgId) {
+    const err = new Error('You can only act on your own organisation.');
+    err.name = 'ForbiddenError';
+    throw err;
+  }
+}
+
+/** The org the caller acts for, or undefined for roles that have none. */
+export function requireOwnOrgId(principal: Principal): string {
+  if (!principal.orgId) {
+    const err = new Error('This account is not linked to an organisation.');
+    err.name = 'ForbiddenError';
+    throw err;
+  }
+  return principal.orgId;
+}

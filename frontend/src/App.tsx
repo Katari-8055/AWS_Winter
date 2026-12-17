@@ -1,0 +1,140 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { AppShell } from './components/AppShell.jsx';
+import { HOME_FOR, RequireAuth, RequireRole } from './auth/guards.jsx';
+import { useAuth } from './auth/AuthContext.jsx';
+import LoginPage from './pages/LoginPage.jsx';
+import TaskBoardPage from './pages/TaskBoardPage.jsx';
+import MyDeliveriesPage from './pages/MyDeliveriesPage.jsx';
+import ShelterRequestsPage from './pages/ShelterRequestsPage.jsx';
+import ShelterRequestDetailPage from './pages/ShelterRequestDetailPage.jsx';
+import NewRequestPage from './pages/NewRequestPage.jsx';
+import CentreStockPage from './pages/CentreStockPage.jsx';
+import CentreClaimsPage from './pages/CentreClaimsPage.jsx';
+import CentreLedgerPage from './pages/CentreLedgerPage.jsx';
+import AdminPage from './pages/AdminPage.jsx';
+import ProofLabPage from './pages/ProofLabPage.jsx';
+import HealthPage from './pages/HealthPage.jsx';
+
+/** Sends a signed-in user to their own home, and everyone else to sign in. */
+function HomeRedirect() {
+  const { session, restoring } = useAuth();
+  if (restoring) return null;
+  return <Navigate to={session ? HOME_FOR[session.role] : '/login'} replace />;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/health" element={<HealthPage />} />
+
+      <Route
+        element={
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        }
+      >
+        <Route
+          path="/volunteer"
+          element={
+            <RequireRole role="volunteer">
+              <TaskBoardPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/volunteer/deliveries"
+          element={
+            <RequireRole role="volunteer">
+              <MyDeliveriesPage />
+            </RequireRole>
+          }
+        />
+
+        <Route
+          path="/shelter"
+          element={
+            <RequireRole role="shelter">
+              <ShelterRequestsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/shelter/new"
+          element={
+            <RequireRole role="shelter">
+              <NewRequestPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/shelter/requests/:id"
+          element={
+            <RequireRole role="shelter">
+              <ShelterRequestDetailPage />
+            </RequireRole>
+          }
+        />
+
+        <Route
+          path="/centre"
+          element={
+            <RequireRole role="centre">
+              <CentreStockPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/centre/claims"
+          element={
+            <RequireRole role="centre">
+              <CentreClaimsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/centre/ledger"
+          element={
+            <RequireRole role="centre">
+              <CentreLedgerPage />
+            </RequireRole>
+          }
+        />
+
+        <Route
+          path="/admin"
+          element={
+            <RequireRole role="admin">
+              <AdminPage />
+            </RequireRole>
+          }
+        />
+        {/*
+          The Proof Lab is open to an admin and a volunteer: it is the demo of
+          the concurrency guarantee, and a volunteer is the person the
+          guarantee protects.
+        */}
+        <Route
+          path="/proof-lab"
+          element={
+            <RequireRole role={['admin', 'volunteer']}>
+              <ProofLabPage />
+            </RequireRole>
+          }
+        />
+      </Route>
+
+      <Route path="/" element={<HomeRedirect />} />
+      <Route
+        path="*"
+        element={
+          <div className="mx-auto max-w-md px-6 py-16 text-center">
+            <h1 className="text-lg font-semibold text-navy">That page does not exist</h1>
+            <p className="mt-2 text-sm text-navy/60">Check the address, or go back a step.</p>
+          </div>
+        }
+      />
+    </Routes>
+  );
+}

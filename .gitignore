@@ -1,0 +1,20 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+*.log
+*.tmp.ts
+.DS_Store
+.vite/
+docker-data/
+uploads/
+backend/uploads/
+backend/uploads-e2e/
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
