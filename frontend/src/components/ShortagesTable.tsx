@@ -44,10 +44,10 @@ export function ShortagesTable({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-navy/10 bg-white">
+    <div className="overflow-x-auto rounded-control border border-line bg-surface">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">Requests still short of what they asked for.</caption>
-        <thead className="bg-ice/70 text-xs uppercase tracking-wide text-navy/70">
+        <thead className="bg-app-from/60 text-xs uppercase tracking-wide text-ink-soft">
           <tr>
             <th scope="col" className="px-3 py-2 font-semibold">
               Urgency
@@ -66,23 +66,23 @@ export function ShortagesTable({
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-navy/5">
+        <tbody className="divide-y divide-line/70">
           {rows.map((r) => (
             <tr key={r.reqId}>
               <td className="px-3 py-2">
                 <UrgencyChip urgency={r.urgency} />
               </td>
-              <td className="px-3 py-2 text-navy">
+              <td className="px-3 py-2 text-ink">
                 <OrgName
                   name={orgs.nameOf(r.shelterId, r.shelterId)}
                   verified={orgs.isVerified(r.shelterId)}
                 />
               </td>
-              <td className="px-3 py-2 text-navy/80">{r.itemId}</td>
-              <td className="px-3 py-2 text-right font-semibold tabular-nums text-navy">
+              <td className="px-3 py-2 text-ink-soft">{r.itemId}</td>
+              <td className="px-3 py-2 text-right font-bold tabular-nums text-ink">
                 {r.remaining} of {r.qtyNeeded}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums text-navy/70">{r.peopleCount}</td>
+              <td className="px-3 py-2 text-right tabular-nums text-ink-soft">{r.peopleCount}</td>
             </tr>
           ))}
         </tbody>

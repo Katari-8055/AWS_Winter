@@ -5,7 +5,14 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { port: 5173, strictPort: false },
-  build: { outDir: 'dist', sourcemap: true },
+  /*
+   * es2022, not Vite's default 'modules' target: main.tsx awaits initI18n at
+   * the top level so the first paint is already in the chosen language, and
+   * the default target (chrome87) cannot emit top-level await. Without this
+   * `vite build` fails - `npm run verify` only typechecks, lints and tests, so
+   * nothing else catches it.
+   */
+  build: { outDir: 'dist', sourcemap: true, target: 'es2022' },
   test: {
     // Component tests need a DOM. The API client tests run here too and do not
     // care either way.

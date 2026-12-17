@@ -125,7 +125,20 @@ export interface AppNotification {
   ts: string;
 }
 
-export type ActivityType = 'CLAIM' | 'DELIVERY' | 'REQUEST' | 'SEED' | 'WEATHER' | 'SHORTAGE';
+/**
+ * Every type backend/src/core/types.ts emits. CONFIRM, EXPIRY and TRIM were
+ * missing here until a component switched on the value and fell over one.
+ */
+export type ActivityType =
+  | 'CLAIM'
+  | 'DELIVERY'
+  | 'CONFIRM'
+  | 'REQUEST'
+  | 'EXPIRY'
+  | 'TRIM'
+  | 'WEATHER'
+  | 'SHORTAGE'
+  | 'SEED';
 
 export interface ActivityRow {
   activityId: string;

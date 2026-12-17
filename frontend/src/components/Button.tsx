@@ -1,7 +1,10 @@
 /**
  * The primary action button. Amber on navy text (AGENTS.md colours), a visible
- * focus ring, and a busy state that keeps its own width so the layout does not
- * twitch mid-click.
+ * focus ring, a 44px touch target, and a busy state that keeps its own width so
+ * the layout does not twitch mid-click.
+ *
+ * The primary variant carries a soft shine that crosses it on hover or focus.
+ * It is pure decoration and goes away under prefers-reduced-motion.
  */
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
@@ -10,11 +13,11 @@ import { Loader2 } from 'lucide-react';
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-amber text-navy hover:brightness-95 disabled:bg-amber/50',
-  secondary: 'border border-navy/20 bg-white text-navy hover:bg-ice',
-  danger:
-    'border border-urgency-critical/40 bg-white text-urgency-critical hover:bg-urgency-critical/5',
-  ghost: 'text-navy hover:bg-navy/5',
+  primary:
+    'wr-shine overflow-hidden bg-amber text-navy shadow-[0_6px_16px_-8px_rgb(245_165_36/0.9)] hover:brightness-[0.97] disabled:bg-amber/50',
+  secondary: 'border border-line bg-surface text-ink hover:border-accent-blue/40 hover:bg-app-to',
+  danger: 'border border-accent-red/35 bg-surface text-accent-red hover:bg-accent-red/5',
+  ghost: 'text-ink hover:bg-ink/5',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -38,7 +41,7 @@ export function Button({
       {...rest}
       disabled={disabled ?? busy}
       aria-busy={busy || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy disabled:cursor-not-allowed disabled:opacity-70 ${VARIANTS[variant]} ${className}`}
+      className={`relative inline-flex min-h-[44px] items-center justify-center gap-2 rounded-control px-4 py-2.5 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue disabled:cursor-not-allowed disabled:opacity-70 ${VARIANTS[variant]} ${className}`}
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
       {busy && busyLabel ? busyLabel : children}

@@ -369,5 +369,60 @@
     "verified": "Verified",
     "keepIt": "Keep it",
     "verifiedTitle": "An admin has verified this organisation"
+  },
+  "shell": {
+    "clearSearch": "Clear the search"
+  },
+  "dash": {
+    "searchPlaceholder": "Search shortages and activity",
+    "greetingMorning": "Good morning, {{name}}",
+    "greetingAfternoon": "Good afternoon, {{name}}",
+    "greetingEvening": "Good evening, {{name}}",
+    "openProofLab": "Open the Proof Lab",
+    "statusTitle": "Tonight at a glance",
+    "statusWeather": "Weather source",
+    "statusInMotion": "Deliveries in motion",
+    "statusCritical": "Open critical",
+    "statusUpdated": "Figures as of",
+    "weather": {
+      "live": "Live",
+      "mock": "Sample"
+    },
+    "loadingFigures": "Loading the figures",
+    "trendTitle": "Claims and confirmations",
+    "trendSubtitle": "The last 12 hours, by the hour",
+    "trendClaimed": "Claimed",
+    "trendConfirmed": "Confirmed by a shelter",
+    "trendUnit": "Claims per hour",
+    "trendSummary": "{{claimed}} claims and {{confirmed}} confirmations over the last 12 hours, by the hour.",
+    "trendEmptyTitle": "No claims in the last 12 hours",
+    "trendEmptyBody": "The line fills in as volunteers claim bundles. This block refreshes every five seconds.",
+    "mapSubtitle": "Centres, shelters and deliveries under way",
+    "activitySubtitle": "Newest first",
+    "noMatchTitle": "Nothing matches that search",
+    "noMatchBody": "The search box filters only the rows already on this screen. Clear it to see everything.",
+    "labTag": "Proof Lab",
+    "shortagesSubtitle": "Worst first. Proof Lab rows are excluded.",
+    "verifySubtitle": "Unverified organisations first",
+    "loadingOrgs": "Loading organisations",
+    "controlsTitle": "Demo controls",
+    "controlsSubtitle": "Acts on the sample data, through the same path the scheduled job uses",
+    "resetTitle": "Reset demo data",
+    "resetBody": "Puts every organisation, request, claim and stock row back to the seeded sample set. Deliveries in progress are discarded.",
+    "resetAction": "Reset demo data",
+    "resetDialogTitle": "Reset all demo data?",
+    "resetDialogConfirm": "Yes, reset everything",
+    "resetDialogBody": "Every request, claim and stock level goes back to the seeded sample data, the Proof Lab included. Anything a volunteer is part-way through is lost.",
+    "resetToast": "Demo data reset. {{rows}} rows rewritten.",
+    "quickActions": "Jump to",
+    "tiles": {
+      "taskBoard": "Bundles waiting for a volunteer",
+      "requests": "What shelters have asked for",
+      "stock": "What centres hold right now",
+      "proofLab": "Prove the no-double-booking claim"
+    },
+    "bannerTag": "Why it holds",
+    "bannerTitle": "One transaction, or nothing at all",
+    "bannerBody": "Stock, the request, the claim and the ledger row move together in a single conditional transaction. Two volunteers can press Claim in the same moment and the database decides - no double-booking, no wasted stock, and a proof trail for every delivery."
   }
 }

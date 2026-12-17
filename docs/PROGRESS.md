@@ -912,3 +912,115 @@ Real output, from a run with nothing else touching DynamoDB Local.
 
 AWS adapters behind the same ports: Cognito, S3, SNS, EventBridge, EMF metrics, and the
 shared port contract tests run a second time against them.
+
+# Phase 7.5 - winter dashboard redesign (step 1: the shell and the admin dashboard)
+
+Scope: a premium winter-themed UI over the EXISTING data. No route, hook, mutation or
+business rule was touched. Every figure on screen still comes from the same API call it
+came from before; nothing was hardcoded, estimated or illustrated.
+
+## What was built
+
+### Design tokens (`frontend/src/index.css`)
+
+- Surfaces `--color-surface`, `--color-surface-sunk`, `--color-line`, and the page
+  gradient `--color-app-from` → `--color-app-to`.
+- Sidebar gradient `--color-nav-from` → `--color-nav-to`; text `--color-ink` /
+  `--color-ink-soft`; accents blue, green, orange, red, purple.
+- Shape: `--radius-card` 20px, `--radius-control` 12px, `--shadow-card`, `--shadow-lift`.
+- Type: Plus Jakarta Sans Variable (self-hosted via `@fontsource-variable`, no CDN call,
+  so the AWS phase stays CloudFront-only). Inter is kept and `:lang(hi)` is pinned to it:
+  Plus Jakarta Sans has no Devanagari cut, and a Hindi screen must not fall back to a
+  system serif.
+- Keyframes `wr-rise`, `wr-draw`, `wr-fall`, `wr-pulse-ring`, `wr-shine`, `wr-grow`, all
+  switched off under `prefers-reduced-motion`, infinite ones included.
+
+### New primitives (`frontend/src/components/ui/`)
+
+`tokens.ts` (the tone scale), `Card` + `CardHeader`, `StatCard`, `IconBadge`, `Reveal`
+(staggered fade-rise, delay as a CSS custom property so any list length works),
+`DataBlock`, `LineChart`, `SnowWave`, `Snowfall`, `WinterArt` (hand-written cabin and
+tent SVG - no asset files, no new dependency).
+
+### New composites (`frontend/src/components/`)
+
+`Sidebar`, `TopBar`, `SearchProvider`, `HeroBanner` + `HeroStatus`, `ActivityTimeline`,
+`QuickActionTile`.
+
+### Rewritten
+
+- `AppShell` - navy rail from `lg` up, sticky top bar, bottom bar below `lg`.
+- `AdminPage` - hero + status, four stat cards, chart / map / timeline row, shortages,
+  verify + demo controls, quick-action tiles, closing banner.
+- Restyled in place, logic untouched: `Button` (44px target, shine), `Skeleton`
+  (+`SkeletonStats`), `EmptyState`, `ErrorText`, `Field`, `NotificationBell`,
+  `ShortagesTable`, `VerifyOrgsList`, `WeatherControl`.
+
+### Derived, not invented
+
+`frontend/src/lib/trend.ts` buckets `GET /claims` by `createdAt` and `confirmedAt` into
+local hours for the chart. Proof Lab claims excluded (rule 13); anything outside the
+window is dropped rather than squeezed into an edge bucket; an hour with no claims is a
+zero. 7 unit tests, written against the local `Date` constructor so they do not pass in
+London and fail in Delhi.
+
+## Key decisions
+
+- **Palette and font follow the new brief; amber stays the primary button.** The brief's
+  blues replace the old navy/ice chrome, but AGENTS.md's amber primary is kept, so the
+  one colour a judge is asked to click is unchanged.
+- **The search box filters rows already on the page.** There is no search endpoint, and a
+  box that does nothing is worse than no box. `useSearchable` registers a placeholder
+  while a screen is mounted; a screen that cannot filter does not render the box at all.
+- **The hero's status card reports `weatherMode`, `generatedAt`, deliveries in motion and
+  open critical - not a temperature.** There is no GET for area weather, only the POST
+  override, so a temperature reading would have had to be invented.
+- **The chart draws claims and confirmations, and says so when there are none.** No trend
+  endpoint exists; claim timestamps are the only honest hourly series available.
+- **`DataBlock` replaces the per-page four-branch ternary**, so loading / error / empty /
+  content is structural rather than something to remember on each new block.
+- **Sidebar is `display:none` below `lg`, not hidden with opacity**, which keeps exactly
+  one accessible name per nav item for the Playwright role selectors.
+
+## Bugs found and fixed during verification
+
+1. **`vite build` has been broken since Phase 7** - `main.tsx` awaits `initI18n` at the
+   top level and Vite's default target (chrome87) cannot emit top-level await.
+   `npm run verify` only typechecks, lints and tests, so nothing caught it. Fixed with
+   `build.target: 'es2022'` in `frontend/vite.config.ts`. Pre-existing, unrelated to the
+   redesign, found because the redesign needed a real build.
+2. **`ActivityType` in `frontend/src/api/types.ts` listed 6 of the server's 9 values** -
+   `CONFIRM`, `EXPIRY` and `TRIM` were missing. The old dashboard never switched on the
+   value so the drift was invisible; the new timeline did, and crashed into the error
+   boundary on a `SHORTAGE`-adjacent row. The mirror now matches
+   `backend/src/core/types.ts`, and `ActivityTimeline` falls back to a plain look for any
+   type a future build adds.
+3. **Chart buckets were on the UTC hour grid**, which labelled every bucket half past the
+   hour for a reader in Delhi. `startOfHour` now floors in the reader's timezone.
+
+## Verification
+
+Real output.
+
+| Check                              | Result                                                                                             |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `npm run verify`                   | **exit 0** - typecheck (backend, frontend, scripts) + `typecheck:e2e` + `eslint .` clean; backend **34 files / 416 tests**, frontend **10 files / 78 tests** |
+| `npx tsc --noEmit` (frontend)      | **clean**                                                                                           |
+| `npm run lint`                     | **clean**                                                                                            |
+| `npm run test --workspace frontend`| **10 files / 78 tests passed** (was 71; +7 from `lib/trend.test.ts`)                                |
+| `npm run build --workspace frontend`| **built in 12.8s** after the target fix; Plus Jakarta Sans woff2 emitted, all new tokens in the CSS |
+| `npx playwright test`              | **6 passed (1.1 min)** - all five specs, the Hindi one included, against the redesigned shell       |
+| `npm run format:check`             | new and changed frontend sources formatted with Prettier                                             |
+| Browser check, real stack          | admin dashboard at 1440 / 1024 / 390 px against the seeded sample data: **no console errors**        |
+
+## Known issues / deferred (Phase 7.5)
+
+- **Only the shell and the admin dashboard are redesigned.** Login, task board, deliveries,
+  shelter requests, the three centre screens and the Proof Lab still use the old card
+  styling. They inherit the new tokens, font and primitives, so they look consistent but
+  not yet designed.
+- **`ShortagesTable` scrolls sideways at 390px** rather than becoming a card list.
+- **The activity feed still shows Proof Lab rows with a tag**, as it did before: rule 13
+  names the board, the map and the KPIs, and the feed was already an exception.
+- **The activity and alert sentences stay English in both languages** - the Phase 7 gap,
+  unchanged: the server composes them as finished prose.

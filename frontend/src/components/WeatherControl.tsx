@@ -17,7 +17,7 @@ import { useWeatherOverride } from '../hooks/useApi.js';
 import { useToast } from './ToastProvider.jsx';
 
 const inputClass =
-  'w-full rounded-lg border border-navy/20 bg-white px-3 py-2 text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber';
+  'h-11 w-full rounded-control border border-line bg-surface px-3 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue';
 
 export function WeatherControl({ areas }: { areas: readonly string[] }) {
   const override = useWeatherOverride();
@@ -46,12 +46,12 @@ export function WeatherControl({ areas }: { areas: readonly string[] }) {
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-navy/10 bg-white p-4">
-      <p className="flex items-center gap-2 text-sm font-semibold text-navy">
+    <div className="space-y-3 rounded-control border border-line bg-surface-sunk p-4">
+      <p className="flex items-center gap-2 text-sm font-bold text-ink">
         <Snowflake className="h-4 w-4" aria-hidden="true" />
         Force a cold snap
       </p>
-      <p className="text-xs text-navy/60">
+      <p className="text-xs leading-relaxed text-ink-soft">
         Demo control over the sample weather source. The cold boost it produces is the same one the
         scheduled job would compute from a live reading.
       </p>

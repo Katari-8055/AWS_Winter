@@ -17,11 +17,17 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-navy/20 bg-white/60 px-6 py-12 text-center">
-      <Icon className="mx-auto h-10 w-10 text-navy/30" aria-hidden="true" />
-      <h3 className="mt-4 text-base font-semibold text-navy">{title}</h3>
-      {children ? <div className="mt-2 text-sm text-navy/70">{children}</div> : null}
-      {action ? <div className="mt-5">{action}</div> : null}
+    <div className="rounded-card border border-dashed border-line bg-surface/70 px-6 py-10 text-center">
+      <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-app-from">
+        <Icon className="h-6 w-6 text-accent-blue/70" aria-hidden="true" />
+      </span>
+      <h3 className="mt-4 text-base font-bold text-ink">{title}</h3>
+      {children ? (
+        <div className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-ink-soft">
+          {children}
+        </div>
+      ) : null}
+      {action ? <div className="mt-5 flex justify-center">{action}</div> : null}
     </div>
   );
 }

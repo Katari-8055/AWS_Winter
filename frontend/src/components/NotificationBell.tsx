@@ -86,7 +86,7 @@ export function NotificationBell() {
         }}
         aria-expanded={open}
         aria-label={unread > 0 ? t('alerts.ariaSome', { count: unread }) : t('alerts.ariaNone')}
-        className="relative rounded-lg p-2 text-white/90 transition hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+        className="relative flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
       >
         {unread > 0 ? (
           <BellRing className="h-5 w-5" aria-hidden="true" />
@@ -94,7 +94,7 @@ export function NotificationBell() {
           <Bell className="h-5 w-5" aria-hidden="true" />
         )}
         {unread > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 min-w-[1.25rem] rounded-full bg-amber px-1 text-xs font-bold tabular-nums text-navy">
+          <span className="absolute -right-0.5 -top-0.5 min-w-[1.25rem] rounded-full bg-accent-red px-1 text-xs font-bold tabular-nums text-white ring-2 ring-surface">
             {unread > 99 ? '99+' : unread}
           </span>
         ) : null}
@@ -110,18 +110,18 @@ export function NotificationBell() {
             }}
             aria-hidden="true"
           />
-          <div className="absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-navy/10 bg-white shadow-xl">
-            <div className="flex items-center justify-between gap-2 border-b border-navy/10 px-4 py-3">
+          <div className="absolute right-0 z-40 mt-2 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-card border border-line bg-surface shadow-lift">
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
               <div>
-                <h2 className="text-sm font-semibold text-navy">{t('alerts.title')}</h2>
-                <p className="text-[11px] text-navy/50">{t('alerts.hint')}</p>
+                <h2 className="text-sm font-bold text-ink">{t('alerts.title')}</h2>
+                <p className="text-[11px] text-ink-soft">{t('alerts.hint')}</p>
               </div>
               {unread > 0 ? (
                 <button
                   type="button"
                   onClick={() => markRead.mutate(undefined)}
                   disabled={markRead.isPending}
-                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-navy/70 transition hover:bg-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-accent-blue transition hover:bg-accent-blue/8 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue disabled:opacity-50"
                 >
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   {t('alerts.markAllRead')}
@@ -142,16 +142,16 @@ export function NotificationBell() {
                   </EmptyState>
                 </div>
               ) : (
-                <ul className="divide-y divide-navy/5">
+                <ul className="divide-y divide-line/70">
                   {notifications.map((n: AppNotification) => (
                     <li
                       key={n.notifId}
-                      className={`px-4 py-3 text-sm ${n.read ? 'text-navy/60' : 'bg-ice/40 text-navy'}`}
+                      className={`px-4 py-3 text-sm ${n.read ? 'text-ink-soft' : 'bg-accent-blue/4 text-ink'}`}
                     >
                       <div className="flex items-start gap-2">
                         {!n.read ? (
                           <span
-                            className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-amber"
+                            className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent-blue"
                             aria-label={t('alerts.unread')}
                           />
                         ) : (
@@ -159,7 +159,7 @@ export function NotificationBell() {
                         )}
                         <div className="min-w-0 flex-1">
                           <p>{n.message}</p>
-                          <p className="mt-0.5 text-[11px] text-navy/40">
+                          <p className="mt-0.5 text-[11px] text-ink-soft/80">
                             {n.kind.toLowerCase()} · {timeAgo(n.ts, Date.now())}
                           </p>
                         </div>

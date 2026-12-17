@@ -46,20 +46,17 @@ export function ErrorText({
   return (
     <div
       role="alert"
-      className={`rounded-lg border border-urgency-critical/30 bg-urgency-critical/5 p-4 ${className}`}
+      className={`rounded-card border border-accent-red/25 bg-accent-red/5 p-4 ${className}`}
     >
       <div className="flex items-start gap-3">
-        <AlertTriangle
-          className="mt-0.5 h-5 w-5 shrink-0 text-urgency-critical"
-          aria-hidden="true"
-        />
+        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-accent-red" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-navy">{errorMessageOf(error)}</p>
+          <p className="text-sm font-semibold text-ink">{errorMessageOf(error)}</p>
           {onRetry && retryable ? (
             <button
               type="button"
               onClick={onRetry}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg border border-navy/20 bg-white px-3 py-1.5 text-sm font-medium text-navy transition hover:bg-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+              className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-control border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink transition hover:border-accent-blue/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               {t('errors.retry')}
