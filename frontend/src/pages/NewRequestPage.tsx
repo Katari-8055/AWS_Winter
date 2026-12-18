@@ -23,7 +23,7 @@ import { useToast } from '../components/ToastProvider.jsx';
 const URGENCIES: Urgency[] = ['CRITICAL', 'HIGH', 'NORMAL', 'LOW'];
 
 export default function NewRequestPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const catalog = useCatalogNames();
   const urgencyLabel = useUrgencyLabel();
   const create = useCreateRequest();
@@ -83,12 +83,25 @@ export default function NewRequestPage() {
               }}
               className={inputClass}
             >
-              {/* Both names, always: a bilingual list is useful in either language. */}
-              {catalog.items.map((item) => (
-                <option key={item.itemId} value={item.itemId}>
-                  {item.nameEn} · {item.nameHi}
-                </option>
-              ))}
+              {/*
+                English plus the language on screen, so the list helps either
+                reader. On an English screen the second name is Hindi, as
+                before. A language with no catalogue name shows English only,
+                never another language's name.
+              */}
+              {catalog.items.map((item) => {
+                const local = catalog.name(item.itemId);
+                const second = i18n.language.startsWith('en')
+                  ? item.nameHi
+                  : local !== item.nameEn
+                    ? local
+                    : null;
+                return (
+                  <option key={item.itemId} value={item.itemId}>
+                    {second ? `${item.nameEn} · ${second}` : item.nameEn}
+                  </option>
+                );
+              })}
             </select>
           )}
         </Field>

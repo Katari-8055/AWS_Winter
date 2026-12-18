@@ -30,7 +30,7 @@ export function CoverageBar({ request }: { request: ShelterRequest }) {
   return (
     <div>
       <p className="text-sm font-semibold tabular-nums text-ink">
-        {confirmed} of {request.qtyNeeded} received
+        {t('coverage.summary', { confirmed, needed: request.qtyNeeded })}
       </p>
 
       <div

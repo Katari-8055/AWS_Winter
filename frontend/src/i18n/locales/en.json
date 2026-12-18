@@ -364,6 +364,7 @@
     "onTheWay": "On the way",
     "stillOpen": "Still open",
     "noLongerNeeded": "No longer needed",
+    "summary": "{{confirmed}} of {{needed}} received",
     "aria": "{{confirmed}} of {{needed}} received, {{claimed}} on the way, {{open}} {{openLabel}}"
   },
   "toast": {

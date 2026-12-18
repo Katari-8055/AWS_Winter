@@ -58,10 +58,30 @@ export interface SeedSummary {
 }
 
 export const CATALOG: CatalogItem[] = [
-  { itemId: 'BLANKET', nameEn: 'Blanket', nameHi: 'कंबल' },
-  { itemId: 'JACKET-L', nameEn: 'Jacket (L)', nameHi: 'जैकेट' },
-  { itemId: 'SWEATER-M', nameEn: 'Sweater (M)', nameHi: 'स्वेटर' },
-  { itemId: 'SOCKS', nameEn: 'Socks', nameHi: 'मोज़े' },
+  {
+    itemId: 'BLANKET',
+    nameEn: 'Blanket',
+    nameHi: 'कंबल',
+    names: { bn: 'কম্বল', mr: 'घोंगडी', te: 'దుప్పటి', ta: 'போர்வை', gu: 'ધાબળો' },
+  },
+  {
+    itemId: 'JACKET-L',
+    nameEn: 'Jacket (L)',
+    nameHi: 'जैकेट',
+    names: { bn: 'জ্যাকেট (L)', mr: 'जॅकेट (L)', te: 'జాకెట్ (L)', ta: 'ஜாக்கெட் (L)', gu: 'જેકેટ (L)' },
+  },
+  {
+    itemId: 'SWEATER-M',
+    nameEn: 'Sweater (M)',
+    nameHi: 'स्वेटर',
+    names: { bn: 'সোয়েটার (M)', mr: 'स्वेटर (M)', te: 'స్వెటర్ (M)', ta: 'ஸ்வெட்டர் (M)', gu: 'સ્વેટર (M)' },
+  },
+  {
+    itemId: 'SOCKS',
+    nameEn: 'Socks',
+    nameHi: 'मोज़े',
+    names: { bn: 'মোজা', mr: 'मोजे', te: 'సాక్స్', ta: 'காலுறைகள்', gu: 'મોજાં' },
+  },
 ];
 
 const CENTRES: Org[] = [

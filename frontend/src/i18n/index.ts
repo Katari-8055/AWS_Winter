@@ -1,32 +1,46 @@
 /**
- * English and Hindi (AGENTS.md: the shelters and volunteers this serves are in
- * Delhi, and a volunteer should not need English to claim a delivery).
+ * Seven languages: English (the default), Hindi, Bengali, Marathi, Telugu,
+ * Tamil and Gujarati. A volunteer should not need English to claim a delivery.
+ *
+ * The Indian-language files were translated for this project, not by native
+ * speakers; docs/PROGRESS.md asks for a native review before a public demo.
  *
  * WHAT IS AND IS NOT TRANSLATED
  * -----------------------------
  * Translated: every word the CLIENT writes - nav, buttons, headings, form
  * labels, empty states, the lost-race screen, dashboard tiles - plus API error
- * codes, which are mapped to Hindi text by code.
+ * codes, which are mapped to text by code in every language.
  *
- * NOT translated: item names come from the catalogue's own `nameEn`/`nameHi`
- * columns, not from these files; organisation names are proper nouns; and the
+ * NOT translated here: item names come from the catalogue's own `nameEn`,
+ * `nameHi` and `names` columns, not from these files; organisation names are proper nouns; and the
  * notification and activity-feed sentences are composed by the SERVER and
  * stored as finished English prose, so they stay English until those rows carry
  * a kind plus parameters instead. docs/PROGRESS.md records that as a known gap
- * rather than pretending the app is fully bilingual.
+ * rather than pretending the app is fully multilingual.
  *
- * Numerals stay Latin in both languages: a judge reads "45", and Devanagari
- * digits would make the figures harder to check, not easier.
+ * Numerals stay Latin in every language: a judge reads "45", and native digits
+ * would make the figures harder to check, not easier.
  */
 
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en.json';
 import hi from './locales/hi.json';
+import bn from './locales/bn.json';
+import mr from './locales/mr.json';
+import te from './locales/te.json';
+import ta from './locales/ta.json';
+import gu from './locales/gu.json';
 
+/** Each language named in its own script, so a reader can find their own. */
 export const LANGUAGES = [
   { code: 'en', label: 'English', short: 'EN' },
   { code: 'hi', label: 'हिन्दी', short: 'हि' },
+  { code: 'bn', label: 'বাংলা', short: 'বা' },
+  { code: 'mr', label: 'मराठी', short: 'म' },
+  { code: 'te', label: 'తెలుగు', short: 'తె' },
+  { code: 'ta', label: 'தமிழ்', short: 'த' },
+  { code: 'gu', label: 'ગુજરાતી', short: 'ગુ' },
 ] as const;
 
 export type LanguageCode = (typeof LANGUAGES)[number]['code'];
@@ -61,7 +75,15 @@ export function syncDocumentLanguage(code: string): void {
   if (typeof document !== 'undefined') document.documentElement.lang = code;
 }
 
-export const resources = { en: { translation: en }, hi: { translation: hi } } as const;
+export const resources = {
+  en: { translation: en },
+  hi: { translation: hi },
+  bn: { translation: bn },
+  mr: { translation: mr },
+  te: { translation: te },
+  ta: { translation: ta },
+  gu: { translation: gu },
+} as const;
 
 /**
  * Idempotent: the app calls it at start-up and the test setup calls it per file.

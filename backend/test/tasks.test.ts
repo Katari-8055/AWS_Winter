@@ -80,6 +80,7 @@ describe('GET /tasks', () => {
       score: expect.any(Number),
     });
     expect(tasks[0].itemNameHi).toBe('कंबल');
+    expect(tasks[0].itemNames).toMatchObject({ ta: 'போர்வை', gu: 'ધાબળો' });
   });
 
   it('returns a four-factor breakdown that sums to the score', async () => {

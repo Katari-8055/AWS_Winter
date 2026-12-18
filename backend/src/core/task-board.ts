@@ -33,6 +33,8 @@ export interface Task {
   itemId: string;
   itemNameEn: string;
   itemNameHi: string;
+  /** The catalogue's names in further languages (bn, mr, te, ta, gu), when it has them. */
+  itemNames?: Record<string, string>;
   urgency: Urgency;
   peopleCount: number;
   suggestedQty: number;
@@ -170,6 +172,7 @@ export async function computeTaskBoard(
         itemId: request.itemId,
         itemNameEn: item?.nameEn ?? request.itemId,
         itemNameHi: item?.nameHi ?? request.itemId,
+        ...(item?.names ? { itemNames: item.names } : {}),
         urgency: request.urgency,
         peopleCount: request.peopleCount,
         suggestedQty,

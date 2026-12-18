@@ -1002,16 +1002,16 @@ London and fail in Delhi.
 
 Real output.
 
-| Check                              | Result                                                                                             |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `npm run verify`                   | **exit 0** - typecheck (backend, frontend, scripts) + `typecheck:e2e` + `eslint .` clean; backend **34 files / 416 tests**, frontend **10 files / 78 tests** |
-| `npx tsc --noEmit` (frontend)      | **clean**                                                                                           |
-| `npm run lint`                     | **clean**                                                                                            |
-| `npm run test --workspace frontend`| **10 files / 78 tests passed** (was 71; +7 from `lib/trend.test.ts`)                                |
-| `npm run build --workspace frontend`| **built in 12.8s** after the target fix; Plus Jakarta Sans woff2 emitted, all new tokens in the CSS |
-| `npx playwright test`              | **6 passed (1.1 min)** - all five specs, the Hindi one included, against the redesigned shell       |
-| `npm run format:check`             | new and changed frontend sources formatted with Prettier                                             |
-| Browser check, real stack          | admin dashboard at 1440 / 1024 / 390 px against the seeded sample data: **no console errors**        |
+| Check                                | Result                                                                                                                                                       |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm run verify`                     | **exit 0** - typecheck (backend, frontend, scripts) + `typecheck:e2e` + `eslint .` clean; backend **34 files / 416 tests**, frontend **10 files / 78 tests** |
+| `npx tsc --noEmit` (frontend)        | **clean**                                                                                                                                                    |
+| `npm run lint`                       | **clean**                                                                                                                                                    |
+| `npm run test --workspace frontend`  | **10 files / 78 tests passed** (was 71; +7 from `lib/trend.test.ts`)                                                                                         |
+| `npm run build --workspace frontend` | **built in 12.8s** after the target fix; Plus Jakarta Sans woff2 emitted, all new tokens in the CSS                                                          |
+| `npx playwright test`                | **6 passed (1.1 min)** - all five specs, the Hindi one included, against the redesigned shell                                                                |
+| `npm run format:check`               | new and changed frontend sources formatted with Prettier                                                                                                     |
+| Browser check, real stack            | admin dashboard at 1440 / 1024 / 390 px against the seeded sample data: **no console errors**                                                                |
 
 ## Known issues / deferred (Phase 7.5)
 
@@ -1036,17 +1036,17 @@ business rule changed.
 JPEG grain off, then a gentle unsharp mask (r 1.4, 62%, threshold 3), saved as WebP.
 No crop, no recolour, no redraw - composition and palette are the originals.
 
-| Source  | In        | Out                                         |
-| ------- | --------- | ------------------------------------------- |
-| tent    | 1166x416  | `src/assets/winter-hero.webp` 2332x832, 119 KB  |
-| cabin   | 416x762   | `src/assets/winter-cabin.webp` 832x1524, 46 KB  |
+| Source | In       | Out                                            |
+| ------ | -------- | ---------------------------------------------- |
+| tent   | 1166x416 | `src/assets/winter-hero.webp` 2332x832, 119 KB |
+| cabin  | 416x762  | `src/assets/winter-cabin.webp` 832x1524, 46 KB |
 
 Imported through Vite so both ship content-hashed.
 
 ### Placing
 
 - **Hero** - 260px tall, 22px radius, picture on the right at 62% width, `object-fit:
-  cover`, `object-position: right 60%`, left edge masked (`.wr-fade-left`, transparent to
+cover`, `object-position: right 60%`, left edge masked (`.wr-fade-left`, transparent to
   solid at 46%) into a card background mixed to the image's own sky and snow
   (`#dde8fb` → `#f4f8ff`), so there is no seam. Greeting and button are capped at 56% and
   never reach the tent. Slow breathing zoom, scale 1 → 1.07 over 24s, alternating.
@@ -1085,15 +1085,15 @@ temperature - only `POST /admin/weather/override` writes one.
 
 ### Verification
 
-| Check                   | Result                                                               |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `npx tsc --noEmit`      | clean                                                                   |
-| `npm run lint`          | clean                                                                   |
-| frontend tests          | **10 files / 78 tests passed**                                          |
-| `npx playwright test`   | **6 passed (2.1 min)**                                                  |
-| `npm run build`         | built in 17.6s; both WebP assets emitted content-hashed                 |
-| Browser, real stack     | 1440 / 1024 / 390px against seeded sample data, **no console errors**   |
-| `npm run verify`        | typecheck + lint clean, frontend 78/78; backend **415/416** - see below |
+| Check                 | Result                                                                  |
+| --------------------- | ----------------------------------------------------------------------- |
+| `npx tsc --noEmit`    | clean                                                                   |
+| `npm run lint`        | clean                                                                   |
+| frontend tests        | **10 files / 78 tests passed**                                          |
+| `npx playwright test` | **6 passed (2.1 min)**                                                  |
+| `npm run build`       | built in 17.6s; both WebP assets emitted content-hashed                 |
+| Browser, real stack   | 1440 / 1024 / 390px against seeded sample data, **no console errors**   |
+| `npm run verify`      | typecheck + lint clean, frontend 78/78; backend **415/416** - see below |
 
 **The one backend failure was environmental, not a regression.**
 `test/seed.test.ts > can omit the lab fixtures entirely` timed out at 30s during the full
@@ -1171,16 +1171,16 @@ old styling. UI only: no route, hook, query, mutation or business rule changed.
 
 ### Verification
 
-| Check                 | Result                                                            |
-| --------------------- | ----------------------------------------------------------------- |
-| `npx tsc --noEmit`    | clean                                                             |
-| `npm run lint`        | clean                                                             |
-| `npx prettier --check`| all files already formatted                                       |
-| frontend tests        | **10 files / 78 tests passed**                                    |
-| `npx playwright test` | **6 passed (1.3 min)**                                            |
-| `npm run build`       | built in 8.25s                                                    |
-| Browser, real stack   | 12 screens at 1440 and 390px on seeded data, **no console errors** |
-| `npm run verify`      | **exit 0** - backend and frontend suites both green                |
+| Check                  | Result                                                             |
+| ---------------------- | ------------------------------------------------------------------ |
+| `npx tsc --noEmit`     | clean                                                              |
+| `npm run lint`         | clean                                                              |
+| `npx prettier --check` | all files already formatted                                        |
+| frontend tests         | **10 files / 78 tests passed**                                     |
+| `npx playwright test`  | **6 passed (1.3 min)**                                             |
+| `npm run build`        | built in 8.25s                                                     |
+| Browser, real stack    | 12 screens at 1440 and 390px on seeded data, **no console errors** |
+| `npm run verify`       | **exit 0** - backend and frontend suites both green                |
 
 Unlike the 7.5b run, the full `verify` passed outright this time: the seed test that
 timed out before was contending for the shared DynamoDB Local container, not broken.
@@ -1209,14 +1209,14 @@ stack before a line was changed.
 **The admin nav offered screens the API refuses.** Probed as `admin-demo`
 against the live backend:
 
-| endpoint              | admin |
-| --------------------- | ----- |
-| `GET /tasks`          | 403   |
-| `GET /centre/stock`   | 400   |
-| `GET /centre/ledger`  | 400   |
-| `POST /requests`      | 403   |
-| `GET /requests`       | 200   |
-| `GET /claims`         | 200   |
+| endpoint             | admin |
+| -------------------- | ----- |
+| `GET /tasks`         | 403   |
+| `GET /centre/stock`  | 400   |
+| `GET /centre/ledger` | 400   |
+| `POST /requests`     | 403   |
+| `GET /requests`      | 200   |
+| `GET /claims`        | 200   |
 
 `RequireRole` let an admin through every guard ("Admin always passes"), so the
 screen rendered and the API then refused the call behind it. The Task board and
@@ -1235,8 +1235,9 @@ polling is suspended while the tab is hidden, so one refetch delivers the whole
 backlog; nothing checked a notification's age or its `read` flag, so sixteen-
 hour-old alerts interrupted as if they had just happened; and the stack had no
 cap, so N alerts meant N cards on screen. The visible duplicates were real rows
+
 - a demo reset clears `shortageAlertedAt`, so a later sweep alerts the same
-request a second time.
+  request a second time.
 
 ### What was built
 
@@ -1276,13 +1277,13 @@ request a second time.
 
 ### Verification
 
-| Check                     | Result                                                 |
-| ------------------------- | ------------------------------------------------------ |
-| `npm run verify`          | **exit 0** - 416 backend tests, 87 frontend tests       |
-| `npm run typecheck`       | clean (backend, frontend, scripts)                      |
-| `npm run lint`            | clean                                                   |
-| `npx playwright test`     | **6 passed (1.8 min)**                                  |
-| Live API as `admin-demo`  | every endpoint the admin UI now calls answers 200       |
+| Check                    | Result                                            |
+| ------------------------ | ------------------------------------------------- |
+| `npm run verify`         | **exit 0** - 416 backend tests, 87 frontend tests |
+| `npm run typecheck`      | clean (backend, frontend, scripts)                |
+| `npm run lint`           | clean                                             |
+| `npx playwright test`    | **6 passed (1.8 min)**                            |
+| Live API as `admin-demo` | every endpoint the admin UI now calls answers 200 |
 
 New tests: `ToastProvider.test.tsx` (cap at three, no duplicate messages),
 `guards.test.tsx` (an admin is redirected off volunteer-only and centre-only
@@ -1359,10 +1360,10 @@ reached).
 
 ### Verification
 
-| Check            | Result                                                  |
-| ---------------- | ------------------------------------------------------- |
-| `npm run verify` | **exit 0** - 421 backend tests, 87 frontend tests        |
-| Playwright e2e   | not run in this phase                                    |
+| Check            | Result                                                    |
+| ---------------- | --------------------------------------------------------- |
+| `npm run verify` | **exit 0** - 421 backend tests, 87 frontend tests         |
+| Playwright e2e   | not run in this phase                                     |
 | Browser check    | not done; the new pages have not been opened in a browser |
 
 New tests: `admin-views.test.ts` (stock totals match the seed and follow a
@@ -1390,11 +1391,11 @@ the lifecycle happy path now asserts `confirmedAt` is stored.
 
 ### Verification
 
-| Check                       | Result                                        |
-| --------------------------- | --------------------------------------------- |
-| frontend typecheck and lint | clean                                         |
-| frontend tests              | 92 passed (5 new in `request-views.test.ts`)  |
-| Browser screenshots         | shelter and admin; Active, Critical, History  |
+| Check                       | Result                                       |
+| --------------------------- | -------------------------------------------- |
+| frontend typecheck and lint | clean                                        |
+| frontend tests              | 92 passed (5 new in `request-views.test.ts`) |
+| Browser screenshots         | shelter and admin; Active, Critical, History |
 
 ### Known issues
 
@@ -1402,3 +1403,51 @@ the lifecycle happy path now asserts `confirmedAt` is stored.
   delivered-but-unconfirmed stays in Active as Covered (by design).
 - Pre-existing: an admin's request list includes the Proof Lab shelter's
   request. `GET /requests` returns lab rows to an admin on purpose; not changed.
+
+## Phase 7.8 - seven languages
+
+### What was built
+
+- English (default), Hindi, Bengali, Marathi, Telugu, Tamil and Gujarati.
+  Five new bundles (`bn`, `mr`, `te`, `ta`, `gu`), each with every key English has.
+- The switcher is a native `<select>` (was two buttons): each language in its
+  own script, keyboard and screen-reader correct, the system picker on a phone.
+  The choice is remembered on the device; a first visit is English.
+- Item names stay in the catalogue (backend): `CatalogItem.names` is an optional
+  map of language code to name, seeded for the four items. Task-board rows carry
+  `itemNames` so a card needs no catalogue lookup. Missing name: English.
+- Fonts: Noto Sans Devanagari, Bengali, Telugu, Tamil and Gujarati via
+  `@fontsource`. `unicode-range` means a script's font downloads only when that
+  script is on screen. Indic scripts get a taller line height.
+- Plurals: the English "s" is added only on an English screen to a Latin noun,
+  so Tamil never shows "போர்வைs".
+- The request form lists English plus the on-screen language (Hindi on an
+  English screen, as before), and English alone when a name is missing.
+- "X of Y received" on a request card was hardcoded English; now translated.
+
+### Key decisions
+
+- Numerals stay 0-9 in every language, so figures are easy to check; a test
+  rejects native digits in any bundle.
+- `nameEn`/`nameHi` kept as they were; the new languages sit in `names`, so no
+  existing row, route or test changes shape.
+
+### Verification
+
+| Check                              | Result                                                        |
+| ---------------------------------- | ------------------------------------------------------------- |
+| backend catalogue/tasks/seed tests | 57 passed (new: every item has a name in each script)         |
+| frontend tests                     | 118 passed (bundle parity, script and digits for all six)     |
+| e2e `e-language.spec.ts`           | passed: dropdown, Hindi, reload, Tamil board, back to English |
+| screenshots                        | Tamil, Gujarati, Bengali, Telugu: fonts render, no tofu       |
+
+### Known issues
+
+- Translations are machine-quality, not by native speakers. Get each one read
+  by a native speaker before the demo.
+- An existing local database keeps its old catalogue rows (no `names`) until
+  "Reset demo data" reseeds it; until then items show in English.
+- Pre-existing and NOT translated in any language, Hindi included: the centre
+  screens (stock, claims, ledger), Proof Lab, the 404 and error screens, the
+  map legend, the weather control and a few toasts. About 120 strings.
+- Activity and notification sentences are written by the server in English.

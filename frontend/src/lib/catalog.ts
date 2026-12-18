@@ -3,7 +3,8 @@
  *
  * The names are NOT defined here. They come from `GET /catalog`, which serves
  * the catalogue rows the API validates every request against (AGENTS.md: item
- * names come from the catalog, nameEn/nameHi). This file used to hold a
+ * names come from the catalog: nameEn, nameHi, and `names` for bn, mr, te, ta,
+ * gu). A language the catalogue has no name for falls back to English. This file used to hold a
  * hand-mirrored copy of that list, which meant the Hindi names existed twice
  * and could drift from the rows that actually matter.
  *
@@ -20,17 +21,32 @@ import type { CatalogItem } from '../api/types.js';
 export interface NamedItem {
   itemNameEn: string;
   itemNameHi: string;
+  itemNames?: Record<string, string>;
+}
+
+/** The two-letter base of a language tag: 'hi-IN' -> 'hi'. */
+const baseOf = (language: string) => language.slice(0, 2).toLowerCase();
+
+/** Picks a name for `language` from the catalogue's columns, else English. */
+export function pickName(
+  names: { en: string; hi: string; more?: Record<string, string> | undefined },
+  language: string,
+): string {
+  const code = baseOf(language);
+  if (code === 'en') return names.en;
+  if (code === 'hi') return names.hi || names.en;
+  return names.more?.[code] || names.en;
 }
 
 export function itemNameOf(item: NamedItem, language: string): string {
-  return language.startsWith('hi') ? item.itemNameHi || item.itemNameEn : item.itemNameEn;
+  return pickName({ en: item.itemNameEn, hi: item.itemNameHi, more: item.itemNames }, language);
 }
 
 export interface CatalogIndex {
   items: CatalogItem[];
   /** The item's name in the active language, or the id if it is unknown. */
   name: (itemId: string) => string;
-  /** The same name, lower-cased for mid-sentence use. Devanagari is unaffected. */
+  /** The same name, lower-cased for mid-sentence use. Indian scripts are unaffected. */
   lower: (itemId: string) => string;
   /** True once the names have arrived; until then `name` returns ids. */
   ready: boolean;
@@ -39,13 +55,11 @@ export interface CatalogIndex {
 export function indexCatalog(items: CatalogItem[] | undefined, language: string): CatalogIndex {
   const list = items ?? [];
   const byId = new Map(list.map((item) => [item.itemId, item]));
-  const hindi = language.startsWith('hi');
-
   const name = (itemId: string): string => {
     const item = byId.get(itemId);
     if (!item) return itemId;
-    // An item with no Hindi name yet falls back to English rather than blank.
-    return (hindi ? item.nameHi || item.nameEn : item.nameEn) || itemId;
+    // A language with no name yet falls back to English rather than blank.
+    return pickName({ en: item.nameEn, hi: item.nameHi, more: item.names }, language) || itemId;
   };
 
   return {

@@ -121,6 +121,8 @@ export const catalogItemSchema = z.object({
   itemId: idSchema,
   nameEn: z.string().min(1).max(60),
   nameHi: z.string().min(1).max(60),
+  /** Names in further languages, keyed by a two-letter code (bn, mr, te, ta, gu). */
+  names: z.record(z.string().regex(/^[a-z]{2}$/), z.string().min(1).max(60)).optional(),
 });
 
 export const stockSchema = z.object({

@@ -34,6 +34,8 @@ export interface Task {
   itemId: string;
   itemNameEn: string;
   itemNameHi: string;
+  /** Further languages (bn, mr, te, ta, gu), when the catalogue has them. */
+  itemNames?: Record<string, string>;
   urgency: Urgency;
   peopleCount: number;
   suggestedQty: number;
@@ -265,6 +267,8 @@ export interface CatalogItem {
   itemId: string;
   nameEn: string;
   nameHi: string;
+  /** Further languages (bn, mr, te, ta, gu), when the catalogue has them. */
+  names?: Record<string, string>;
 }
 export interface CatalogResponse {
   items: CatalogItem[];

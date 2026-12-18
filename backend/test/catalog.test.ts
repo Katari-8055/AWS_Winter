@@ -56,6 +56,28 @@ describe('catalog', () => {
     }
   });
 
+  it('names every item in Bengali, Marathi, Telugu, Tamil and Gujarati, each in its own script', async () => {
+    const res = await t.app.inject({
+      method: 'GET',
+      url: '/catalog',
+      headers: await t.authHeader('vol-demo', 'volunteer'),
+    });
+    const items = res.json().items as { itemId: string; names?: Record<string, string> }[];
+
+    const SCRIPT: Record<string, RegExp> = {
+      bn: /[\u0980-\u09FF]/,
+      mr: /[\u0900-\u097F]/,
+      te: /[\u0C00-\u0C7F]/,
+      ta: /[\u0B80-\u0BFF]/,
+      gu: /[\u0A80-\u0AFF]/,
+    };
+    for (const item of items) {
+      for (const [code, script] of Object.entries(SCRIPT)) {
+        expect(item.names?.[code], `${item.itemId} ${code}`).toMatch(script);
+      }
+    }
+  });
+
   it('is open to every signed-in role and closed to anonymous callers', async () => {
     for (const [userId, role, orgId] of [
       ['vol-demo', 'volunteer', undefined],

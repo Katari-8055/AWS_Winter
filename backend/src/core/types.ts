@@ -85,6 +85,11 @@ export interface CatalogItem {
   itemId: string;
   nameEn: string;
   nameHi: string;
+  /**
+   * Names in further languages, keyed by two-letter code (bn, mr, te, ta, gu).
+   * Optional: a missing language falls back to English on the client.
+   */
+  names?: Record<string, string>;
 }
 
 export interface Stock {

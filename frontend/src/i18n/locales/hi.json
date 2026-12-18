@@ -364,6 +364,7 @@
     "onTheWay": "रास्ते में",
     "stillOpen": "अब भी चाहिए",
     "noLongerNeeded": "अब ज़रूरत नहीं",
+    "summary": "{{needed}} में से {{confirmed}} मिले",
     "aria": "{{needed}} में से {{confirmed}} मिल चुके, {{claimed}} रास्ते में, {{open}} {{openLabel}}"
   },
   "toast": {
