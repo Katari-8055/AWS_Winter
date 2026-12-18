@@ -42,9 +42,10 @@ export type DemoUserRole = keyof typeof DEFAULT_USER_IDS;
 export interface SeedOptions {
   /**
    * Overrides the demo user ids. On AWS these become Cognito `sub` UUIDs.
-   * Ids stay opaque everywhere (AGENTS.md rule 8).
+   * Ids stay opaque everywhere (AGENTS.md rule 8). `lab` is the Proof Lab's
+   * own volunteer (Phase 8: the `lab-runner` Cognito user); default `vol-lab`.
    */
-  userIds?: Partial<Record<DemoUserRole, string>>;
+  userIds?: Partial<Record<DemoUserRole | 'lab', string>>;
   /** ISO timestamp used as "now" for request ages. Defaults to the real clock. */
   now?: string;
   /** Include the Proof Lab fixtures (lab=true). Default true. */
@@ -54,7 +55,7 @@ export interface SeedOptions {
 export interface SeedSummary {
   rows: number;
   byEntity: Record<string, number>;
-  userIds: Record<DemoUserRole, string>;
+  userIds: Record<DemoUserRole | 'lab', string>;
 }
 
 export const CATALOG: CatalogItem[] = [
@@ -308,8 +309,11 @@ const DEMO_USER_TEMPLATES: Record<DemoUserRole, Omit<User, 'userId'>> = {
   admin: { role: 'admin', name: 'Demo Admin (sample)', sample: true },
 };
 
-function resolveUserIds(overrides?: SeedOptions['userIds']): Record<DemoUserRole, string> {
+function resolveUserIds(
+  overrides?: SeedOptions['userIds'],
+): Record<DemoUserRole | 'lab', string> {
   return {
+    lab: overrides?.lab ?? LAB_VOLUNTEER.userId,
     volunteer: overrides?.volunteer ?? DEFAULT_USER_IDS.volunteer,
     shelter: overrides?.shelter ?? DEFAULT_USER_IDS.shelter,
     centre: overrides?.centre ?? DEFAULT_USER_IDS.centre,
@@ -338,7 +342,7 @@ export function buildSeedRows(options: SeedOptions = {}): {
       ...DEMO_USER_TEMPLATES[role],
     })),
     SECOND_VOLUNTEER,
-    ...(includeLab ? [LAB_VOLUNTEER] : []),
+    ...(includeLab ? [{ ...LAB_VOLUNTEER, userId: userIds.lab }] : []),
   ];
 
   const stockPlan: Record<string, Record<string, number>> = {

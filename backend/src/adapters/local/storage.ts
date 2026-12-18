@@ -16,7 +16,11 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import type { Clock } from '../../ports/clock.js';
 import type { Storage, StorageObjectHead, UploadTarget } from '../../ports/storage.js';
-import { MAX_PROOF_BYTES, PROOF_MAGIC } from '../../core/proof.js';
+import { MAX_PROOF_BYTES } from '../../core/proof.js';
+import { isSafeKey, looksLike } from '../shared/proof-bytes.js';
+
+// Moved to adapters/shared in Phase 8 so the S3 adapter applies the same rules.
+export { isSafeKey, looksLike };
 
 export const LOCAL_STORAGE_ROUTE = '/local-storage';
 
@@ -35,33 +39,11 @@ export interface LocalStorageOptions {
   maxBytes?: number;
 }
 
-/**
- * Keys are paths on disk, so this is a security boundary, not a tidiness check:
- * no absolute paths, no traversal, no backslashes, no empty segments.
- */
-const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,399}$/;
-
-export function isSafeKey(key: string): boolean {
-  if (!KEY_PATTERN.test(key)) return false;
-  if (key.includes('..')) return false;
-  if (key.includes('//')) return false;
-  if (key.endsWith('/')) return false;
-  return true;
-}
-
 function constantTimeEquals(a: string, b: string): boolean {
   const left = Buffer.from(a, 'utf8');
   const right = Buffer.from(b, 'utf8');
   if (left.length !== right.length) return false;
   return timingSafeEqual(left, right);
-}
-
-/** True when the first bytes really are the image type they claim to be. */
-export function looksLike(contentType: string, body: Buffer): boolean {
-  const magic = PROOF_MAGIC[contentType];
-  if (!magic) return false;
-  if (body.length < magic.length) return false;
-  return magic.every((byte, i) => body[i] === byte);
 }
 
 export interface VerifiedRequest {

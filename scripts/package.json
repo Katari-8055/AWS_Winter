@@ -8,5 +8,9 @@
     "seed": "tsx seed.ts",
     "reset": "tsx reset.ts",
     "wait": "tsx wait-for-ddb.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudformation": "^3.1193.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1193.0"
   }
 }

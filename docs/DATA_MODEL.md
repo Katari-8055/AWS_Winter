@@ -21,6 +21,7 @@ Nothing else concatenates a `#`.
 | NOTIF | `USER#<userId>` | `NOTIF#<isoTs>#<ulid>` | — |
 | ACTIVITY | `ACTIVITY` | `<isoTs>#<ulid>` | — (TTL on `ttl`) |
 | AREA | `AREA#<area>` | `WEATHER` | — |
+| WEATHER OVERRIDE | `WXOVR#<area>` | `META` | — (TTL on `ttl`; expiry also checked in code). Phase 8, S6: shared by every Lambda instance |
 | STATS | `STATS` | `GLOBAL` | — |
 
 ## Access patterns
@@ -55,6 +56,7 @@ Each row has a passing test in
 | 19 | Recent activity | Query | `PK=ACTIVITY`, desc, `Limit n` |
 | 20 | Area weather | GetItem | `PK=AREA#<area>`, `SK=WEATHER` |
 | 21 | Stats | GetItem | `PK=STATS`, `SK=GLOBAL` |
+| 21b | Area weather override | GetItem (eventually consistent) | `PK=WXOVR#<area>`, `SK=META` |
 | 22 | Every user holding a role | Query GSI2 | `GSI2PK=ROLE_<role>` |
 | 23 | The users of one org | Query GSI2 | `GSI2PK=ROLE_<role>`, `GSI2SK begins_with <orgId>#` |
 

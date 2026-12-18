@@ -44,8 +44,14 @@ export interface AppDeps {
   jobsEnabled: boolean;
   /** POST /admin/reset-demo is 404 without this. */
   allowDemoReset: boolean;
-  /** Present only when the weather source can be overridden (mock mode). */
-  setWeatherOverride?: (area: string, tempC: number) => void;
+  /**
+   * Stores an admin override. Phase 8 (S6): kept in DynamoDB with an expiry, so
+   * it reaches every Lambda instance and the weather job. Returns when it ends.
+   */
+  setWeatherOverride?: (
+    area: string,
+    tempC: number,
+  ) => void | Promise<{ expiresAt: string } | void>;
   /** Where a job's operator-facing lines go. */
   jobLog?: JobLogger;
 }

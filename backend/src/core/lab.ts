@@ -23,7 +23,8 @@ import {
   type Db,
   type TransactOp,
 } from '../ports/db.js';
-import { DomainError } from './errors.js';
+import { DomainError, isConflictCode } from './errors.js';
+import { createClaim, type ClaimDeps } from './claim.js';
 import * as k from './keys.js';
 import { ledgerRowToRow, rowToClaim, rowToStock, stockToRow } from './rows.js';
 import { LAB_CENTRE, LAB_REQUEST, LAB_STOCK } from './seed.js';
@@ -206,4 +207,107 @@ async function tryResetLab(db: Db, clock: Clock): Promise<LabResetSummary | 'ret
   }
 
   return { claimsCleared: claims.length, stockRestored, at };
+}
+
+/* ------------------------------------------------------------------ burst */
+
+/** 20 claims of 10 against 10 blankets: one can win, by construction. */
+export const LAB_BURST = { count: 20, qty: 10 } as const;
+
+/**
+ * The Proof Lab's own volunteer, found by its lab flag rather than by id: on
+ * AWS it is the `lab-runner` Cognito user, whose id is a `sub` UUID.
+ */
+export async function findLabVolunteerId(db: Db): Promise<string | undefined> {
+  const rows = await db.queryAll<{ userId?: string; lab?: boolean }>({
+    index: 'GSI2',
+    pk: k.usersOfRolePartition('volunteer'),
+  });
+  return rows.find((r) => r.lab === true && typeof r.userId === 'string')?.userId;
+}
+
+export interface LabBurstAttempt {
+  /** 1-based, in the order the claims were started. */
+  index: number;
+  claimId: string;
+  outcome: 'success' | 'conflict' | 'error';
+  /** The domain code of a refusal (INSUFFICIENT_STOCK, ...). */
+  code?: string;
+  message: string;
+  ms: number;
+}
+
+export interface LabBurstResult {
+  attempts: LabBurstAttempt[];
+  successes: number;
+  conflicts: number;
+  errors: number;
+  totalMs: number;
+}
+
+/**
+ * The server-side burst (Phase 8): the same N claims the Proof Lab page fires
+ * from the browser, started together with Promise.all inside ONE process.
+ *
+ * It exists for an AWS account whose Lambda concurrency quota cannot give 20
+ * browser requests 20 instances; the race is still decided by one DynamoDB
+ * transaction per claim, through the unchanged createClaim. It decides
+ * nothing itself and never retries: every row is what createClaim returned.
+ */
+export async function labBurst(
+  deps: ClaimDeps,
+  input: { volunteerId: string; newId: () => string; count?: number },
+): Promise<LabBurstResult> {
+  const count = input.count ?? LAB_BURST.count;
+  const started = deps.clock.now();
+
+  const attempts = await Promise.all(
+    Array.from({ length: count }, async (_, i): Promise<LabBurstAttempt> => {
+      const claimId = input.newId();
+      const at = deps.clock.now();
+      try {
+        const out = await createClaim(deps, {
+          claimId,
+          requestId: LAB_REQUEST.reqId,
+          centreId: LAB_CENTRE.orgId,
+          qty: LAB_BURST.qty,
+          volunteerId: input.volunteerId,
+        });
+        return {
+          index: i + 1,
+          claimId,
+          outcome: 'success',
+          message: `Claimed ${out.claim.qty}.`,
+          ms: deps.clock.now() - at,
+        };
+      } catch (err) {
+        const ms = deps.clock.now() - at;
+        if (err instanceof DomainError) {
+          return {
+            index: i + 1,
+            claimId,
+            outcome: isConflictCode(err.code) ? 'conflict' : 'error',
+            code: err.code,
+            message: err.message,
+            ms,
+          };
+        }
+        return {
+          index: i + 1,
+          claimId,
+          outcome: 'error',
+          message: err instanceof Error ? err.message : 'Unknown error',
+          ms,
+        };
+      }
+    }),
+  );
+
+  return {
+    attempts,
+    successes: attempts.filter((a) => a.outcome === 'success').length,
+    conflicts: attempts.filter((a) => a.outcome === 'conflict').length,
+    errors: attempts.filter((a) => a.outcome === 'error').length,
+    totalMs: deps.clock.now() - started,
+  };
 }

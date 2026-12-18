@@ -279,6 +279,7 @@ export async function createClaim(deps: ClaimDeps, input: ClaimInput): Promise<C
       // Retryable: the item was busy, not out of stock. Same transaction, again.
       if (err instanceof TransactionConflictError) {
         if (attempt < MAX_TRANSACTION_RETRIES) {
+          metrics.count('ClaimRetries', 1);
           await sleep(backoffMs(attempt, random));
           continue;
         }

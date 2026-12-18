@@ -80,6 +80,7 @@ export function keyFingerprint(items: Record<string, unknown>[]): string[] {
 
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/http/app.js';
+import type { AppDeps } from '../src/http/deps.js';
 import { makeDemoAuth, type DemoAuth } from '../src/adapters/local/demo-auth.js';
 import { systemClock } from '../src/adapters/local/system-clock.js';
 import { ulidIdGen } from '../src/adapters/local/ulid-id-gen.js';
@@ -97,6 +98,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const TEST_JWT_SECRET = 'test-secret-not-a-real-one';
+
+type AppDepsOverride = NonNullable<AppDeps['setWeatherOverride']>;
 
 /** Metrics that remember what was emitted, so tests can assert on them. */
 export class RecordingMetrics implements Metrics {
@@ -176,6 +179,15 @@ export async function makeTestApp(options: {
   weather?: WeatherSource;
   shortageWaitMinutes?: number;
   allowDemoReset?: boolean;
+  /**
+   * Phase 8: an external verifier and its token issuer (the Cognito test kit).
+   * Defaults to the RS256 stand-in when env is 'aws'.
+   */
+  externalAuth?: { auth: Auth; issue: (principal: Principal) => Promise<string> };
+  /** Mount the /local-storage routes (default true). Off for an AWS-shaped app. */
+  serveFiles?: boolean;
+  /** Defaults to the in-memory mock override; Phase 8 passes the DynamoDB-backed one. */
+  setWeatherOverride?: AppDepsOverride;
   /** Capture request logs (level info) instead of silencing them. */
   logStream?: NodeJS.WritableStream;
 }): Promise<TestApp> {
@@ -183,7 +195,7 @@ export async function makeTestApp(options: {
   // aws-mode test app gets the RS256 stand-in for Cognito instead.
   const demo: DemoAuth | undefined =
     options.env === 'aws' ? undefined : makeDemoAuth({ secret: TEST_JWT_SECRET });
-  const external = demo ? undefined : makeExternalTestAuth();
+  const external = demo ? undefined : (options.externalAuth ?? makeExternalTestAuth());
   const auth: Auth = demo ?? external!.auth;
   const metrics = new RecordingMetrics();
   const clock = options.clock ?? systemClock;
@@ -208,7 +220,7 @@ export async function makeTestApp(options: {
       auth,
       notifier,
       storage: options.storage ?? storage,
-      files: storage,
+      ...(options.serveFiles === false ? {} : { files: storage }),
       claimTtlSeconds: options.claimTtlSeconds ?? 900,
       uploadUrlTtlSeconds: options.uploadUrlTtlSeconds ?? 300,
       downloadUrlTtlSeconds: options.downloadUrlTtlSeconds ?? 900,
@@ -217,7 +229,8 @@ export async function makeTestApp(options: {
       // No test may start a timer; jobs are driven explicitly.
       jobsEnabled: false,
       allowDemoReset: options.allowDemoReset ?? false,
-      setWeatherOverride: (area, tempC) => mockWeather.setOverride(area, tempC),
+      setWeatherOverride:
+        options.setWeatherOverride ?? ((area, tempC) => mockWeather.setOverride(area, tempC)),
       jobLog: (message) => jobLogs.push(message),
     },
     logLevel: options.logStream ? 'info' : 'silent',

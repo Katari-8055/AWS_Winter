@@ -1,6 +1,5 @@
-import type { Clock } from '../../ports/clock.js';
-
-export const systemClock: Clock = {
-  now: () => Date.now(),
-  nowIso: () => new Date().toISOString(),
-};
+/**
+ * Moved to adapters/shared in Phase 8: the AWS composition needs it too, and
+ * aws adapters may not import local ones. Re-exported so existing imports hold.
+ */
+export * from '../shared/system-clock.js';

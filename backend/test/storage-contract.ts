@@ -12,7 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { Storage } from '../src/ports/storage.js';
-import { MAX_PROOF_BYTES } from '../src/core/proof.js';
+import { MAX_PROOF_BYTES, assertProofContentType, assertProofSize } from '../src/core/proof.js';
 
 export interface StorageHarness {
   storage: Storage;
@@ -29,6 +29,46 @@ export interface StorageHarness {
    */
   now(): number;
   cleanup(): Promise<void>;
+  /**
+   * What this backend checks, and where (Phase 8). Leave it out for the local
+   * adapter: every default below IS the local behaviour, so the local run
+   * asserts exactly what it asserted before.
+   */
+  capabilities?: StorageCapabilities;
+}
+
+export interface StorageCapabilities {
+  /**
+   * advanceSeconds() really moves the URL verifier's clock (local: yes). Real
+   * S3 judges expiry by its own wall clock, so its harness proves expiry with
+   * a backdated signer instead (storage-aws.test.ts).
+   */
+  timeTravel?: boolean;
+  /**
+   * Oversized, empty and non-image bodies are refused by the upload itself
+   * (local: 422). A presigned S3 PUT cannot do that; there the suite asserts
+   * the weaker-looking but load-bearing half instead: head() reports the
+   * object in a way the DELIVERED check refuses (BUGS.md S7).
+   */
+  rejectsBadBytesAtUpload?: boolean;
+  /** Status for a body sent with another content type than signed (local 400; S3 403). */
+  contentTypeMismatchStatus?: number;
+}
+
+/**
+ * True when the DELIVERED transition would refuse this object (core/proof.ts):
+ * too big, empty, or not sniffed as the image it claims to be.
+ */
+function deliveredWouldRefuse(head: { size: number; contentType: string } | undefined): boolean {
+  if (!head) return true;
+  if (head.size <= 0) return true;
+  try {
+    assertProofSize(head.size);
+    assertProofContentType(head.contentType);
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /** A real, minimal JPEG header followed by filler. */
@@ -56,6 +96,13 @@ export function describeStorageContract(
   makeHarness: () => Promise<StorageHarness>,
 ): void {
   describe(`Storage port contract: ${name}`, () => {
+    /** Per-test, because the harness is built per test. */
+    const caps = (h: StorageHarness): Required<StorageCapabilities> => ({
+      timeTravel: h.capabilities?.timeTravel ?? true,
+      rejectsBadBytesAtUpload: h.capabilities?.rejectsBadBytesAtUpload ?? true,
+      contentTypeMismatchStatus: h.capabilities?.contentTypeMismatchStatus ?? 400,
+    });
+
     async function withHarness<T>(fn: (h: StorageHarness) => Promise<T>): Promise<T> {
       const harness = await makeHarness();
       try {
@@ -120,6 +167,7 @@ export function describeStorageContract(
 
     it('an expired upload URL is refused', async () => {
       await withHarness(async (h) => {
+        if (!caps(h).timeTravel) return; // proven with a backdated signer instead
         const target = await h.storage.createUploadUrl('proofs/c4/late.jpg', 'image/jpeg', 60);
         h.advanceSeconds(61);
 
@@ -131,6 +179,7 @@ export function describeStorageContract(
 
     it('an expired download URL is refused', async () => {
       await withHarness(async (h) => {
+        if (!caps(h).timeTravel) return; // proven with a backdated signer instead
         const target = await h.storage.createUploadUrl('proofs/c5/ok.jpg', 'image/jpeg', TTL);
         await h.upload(target.url, jpegBytes(), 'image/jpeg');
 
@@ -143,7 +192,10 @@ export function describeStorageContract(
     it('a tampered signature is refused', async () => {
       await withHarness(async (h) => {
         const target = await h.storage.createUploadUrl('proofs/c6/x.jpg', 'image/jpeg', TTL);
-        const tampered = target.url.replace(/signature=[0-9a-f]+/, 'signature=' + 'd'.repeat(64));
+        // Case-insensitive so it also finds S3's X-Amz-Signature; the local URL
+        // carries `signature=` and is tampered exactly as before.
+        const tampered = target.url.replace(/(signature=)[0-9a-f]+/i, `$1${'d'.repeat(64)}`);
+        expect(tampered).not.toBe(target.url);
 
         expect((await h.upload(tampered, jpegBytes(), 'image/jpeg')).status).toBe(403);
       });
@@ -162,7 +214,11 @@ export function describeStorageContract(
     it('uploading a different content type than the URL was signed for is refused', async () => {
       await withHarness(async (h) => {
         const target = await h.storage.createUploadUrl('proofs/c9/x.jpg', 'image/jpeg', TTL);
-        expect((await h.upload(target.url, pngBytes(), 'image/png')).status).toBe(400);
+        const { contentTypeMismatchStatus } = caps(h);
+        expect((await h.upload(target.url, pngBytes(), 'image/png')).status).toBe(
+          contentTypeMismatchStatus,
+        );
+        expect(await h.storage.head('proofs/c9/x.jpg')).toBeUndefined();
       });
     });
 
@@ -171,8 +227,14 @@ export function describeStorageContract(
         const target = await h.storage.createUploadUrl('proofs/c10/big.jpg', 'image/jpeg', TTL);
         const put = await h.upload(target.url, jpegBytes(MAX_PROOF_BYTES + 1), 'image/jpeg');
 
-        expect(put.status).toBe(422);
-        expect(await h.storage.head('proofs/c10/big.jpg')).toBeUndefined();
+        if (caps(h).rejectsBadBytesAtUpload) {
+          expect(put.status).toBe(422);
+          expect(await h.storage.head('proofs/c10/big.jpg')).toBeUndefined();
+        } else {
+          const head = await h.storage.head('proofs/c10/big.jpg');
+          expect(head?.size).toBe(MAX_PROOF_BYTES + 1);
+          expect(deliveredWouldRefuse(head)).toBe(true);
+        }
       });
     });
 
@@ -181,15 +243,24 @@ export function describeStorageContract(
         const target = await h.storage.createUploadUrl('proofs/c11/fake.jpg', 'image/jpeg', TTL);
         const put = await h.upload(target.url, Buffer.from('<?php echo 1; ?>'), 'image/jpeg');
 
-        expect(put.status).toBe(422);
-        expect(await h.storage.head('proofs/c11/fake.jpg')).toBeUndefined();
+        if (caps(h).rejectsBadBytesAtUpload) {
+          expect(put.status).toBe(422);
+          expect(await h.storage.head('proofs/c11/fake.jpg')).toBeUndefined();
+        } else {
+          expect(deliveredWouldRefuse(await h.storage.head('proofs/c11/fake.jpg'))).toBe(true);
+        }
       });
     });
 
     it('an empty file is refused', async () => {
       await withHarness(async (h) => {
         const target = await h.storage.createUploadUrl('proofs/c12/empty.jpg', 'image/jpeg', TTL);
-        expect((await h.upload(target.url, Buffer.alloc(0), 'image/jpeg')).status).toBe(422);
+        const put = await h.upload(target.url, Buffer.alloc(0), 'image/jpeg');
+        if (caps(h).rejectsBadBytesAtUpload) {
+          expect(put.status).toBe(422);
+        } else {
+          expect(deliveredWouldRefuse(await h.storage.head('proofs/c12/empty.jpg'))).toBe(true);
+        }
       });
     });
 

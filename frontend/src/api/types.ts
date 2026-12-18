@@ -310,6 +310,8 @@ export interface AreaWeather {
 export interface WeatherOverrideResponse {
   area: AreaWeather;
   applied: boolean;
+  /** When the stored override stops holding (Phase 8, S6). */
+  expiresAt?: string;
   note?: string;
 }
 

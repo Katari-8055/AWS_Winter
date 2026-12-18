@@ -7,7 +7,7 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
-import type { Auth, Principal, Role } from '../../ports/auth.js';
+import { NoRoleError, type Auth, type Principal, type Role } from '../../ports/auth.js';
 import { DomainError } from '../../core/errors.js';
 
 declare module 'fastify' {
@@ -42,7 +42,13 @@ export const authPlugin = fp(async function authPlugin(
     }
     try {
       request.principal = await opts.auth.verify(token);
-    } catch {
+    } catch (err) {
+      // A genuine token with no single role is about the caller: 403, not 401,
+      // or the client would loop through sign-in forever (Phase 8, Cognito).
+      if (err instanceof NoRoleError) {
+        await reply.code(403).send({ error: 'NO_ROLE', message: err.message });
+        return;
+      }
       await reply
         .code(401)
         .send({ error: 'UNAUTHENTICATED', message: 'Invalid or expired token.' });

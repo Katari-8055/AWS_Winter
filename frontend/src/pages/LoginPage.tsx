@@ -4,6 +4,10 @@
  * The userIds are the seeded sample accounts. /auth/demo-login only exists when
  * the API runs locally and only accepts accounts the seed marked `sample`, so
  * these buttons cannot reach a real account even if the ids were changed.
+ *
+ * Phase 8, VITE_AUTH_MODE=cognito: the same buttons sign in to the demo Cognito
+ * users that scripts/seed-aws.ts created (demo-volunteer, ...), with the
+ * throwaway demo password the build carries. Still labelled demo accounts.
  */
 
 import { useState } from 'react';
@@ -25,6 +29,8 @@ import { CabinPhoto, HeroPhoto } from '../components/ui/WinterPhoto.jsx';
 
 interface DemoAccount {
   userId: string;
+  /** The demo Cognito username (scripts/lib/aws-ops.ts DEMO_ACCOUNTS). */
+  cognitoUsername: string;
   role: Role;
   /** Translation keys: the sign-in screen is the first thing a Hindi reader sees. */
   labelKey: string;
@@ -35,6 +41,7 @@ interface DemoAccount {
 const ACCOUNTS: DemoAccount[] = [
   {
     userId: 'vol-demo',
+    cognitoUsername: 'demo-volunteer',
     role: 'volunteer',
     labelKey: 'login.volunteer.label',
     blurbKey: 'login.volunteer.blurb',
@@ -42,6 +49,7 @@ const ACCOUNTS: DemoAccount[] = [
   },
   {
     userId: 'shelter-demo',
+    cognitoUsername: 'demo-shelter',
     role: 'shelter',
     labelKey: 'login.shelter.label',
     blurbKey: 'login.shelter.blurb',
@@ -49,6 +57,7 @@ const ACCOUNTS: DemoAccount[] = [
   },
   {
     userId: 'centre-demo',
+    cognitoUsername: 'demo-centre',
     role: 'centre',
     labelKey: 'login.centre.label',
     blurbKey: 'login.centre.blurb',
@@ -56,6 +65,7 @@ const ACCOUNTS: DemoAccount[] = [
   },
   {
     userId: 'admin-demo',
+    cognitoUsername: 'demo-admin',
     role: 'admin',
     labelKey: 'login.admin.label',
     blurbKey: 'login.admin.blurb',
@@ -65,7 +75,7 @@ const ACCOUNTS: DemoAccount[] = [
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { session, restoring, signIn } = useAuth();
+  const { session, restoring, signIn, client } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [pending, setPending] = useState<string | null>(null);
@@ -80,7 +90,9 @@ export default function LoginPage() {
     setPending(account.userId);
     setError(null);
     try {
-      const next = await signIn(account.userId);
+      const next = await signIn(
+        client.kind === 'cognito' ? account.cognitoUsername : account.userId,
+      );
       navigate(from ?? HOME_FOR[next.role], { replace: true });
     } catch (err) {
       setError(err);

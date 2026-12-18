@@ -27,3 +27,16 @@ export interface Auth {
   /** Local demo login only; the AWS adapter rejects this. */
   issueDemoToken?(principal: Principal): Promise<string>;
 }
+
+/**
+ * The token is genuine, but it does not name exactly one role (a Cognito user
+ * in no role group, or in two). That is about the caller, not the credential:
+ * the HTTP layer answers 403, not 401, so the user is not sent round a sign-in
+ * loop that can never succeed.
+ */
+export class NoRoleError extends Error {
+  constructor(message = 'This account has no role. Ask an admin to add it to one group.') {
+    super(message);
+    this.name = 'NoRoleError';
+  }
+}

@@ -45,6 +45,12 @@ describe('config', () => {
       // AWS also demands a real signing secret; see the test below.
       STORAGE_SIGNING_SECRET: 'a-real-secret-from-secrets-manager',
       DEMO_JWT_SECRET: 'a-real-demo-secret-not-the-default',
+      // Phase 8: CORS_ORIGIN (S5) and the AWS adapters' resources are required on AWS.
+      CORS_ORIGIN: 'https://winterrelief.example',
+      COGNITO_USER_POOL_ID: 'ap-south-1_AbCdEf123',
+      COGNITO_CLIENT_ID: '1example23456789abcdefghij',
+      PROOF_BUCKET: 'winterrelief-proofs-123456789012',
+      ALERT_TOPIC_ARN: 'arn:aws:sns:ap-south-1:123456789012:winterrelief-alerts',
     });
     expect(cfg.DDB_ENDPOINT).toBeUndefined();
   });
@@ -107,6 +113,12 @@ describe('config', () => {
       AWS_REGION: 'ap-south-1',
       STORAGE_SIGNING_SECRET: 'a-real-secret-from-secrets-manager',
       DEMO_JWT_SECRET: 'a-real-demo-secret-not-the-default',
+      // Phase 8: CORS_ORIGIN (S5) and the AWS adapters' resources are required on AWS.
+      CORS_ORIGIN: 'https://winterrelief.example',
+      COGNITO_USER_POOL_ID: 'ap-south-1_AbCdEf123',
+      COGNITO_CLIENT_ID: '1example23456789abcdefghij',
+      PROOF_BUCKET: 'winterrelief-proofs-123456789012',
+      ALERT_TOPIC_ARN: 'arn:aws:sns:ap-south-1:123456789012:winterrelief-alerts',
     };
     expect(loadConfig(localEnv).ALLOW_DEMO_RESET).toBe(true);
     expect(loadConfig({}).ALLOW_DEMO_RESET).toBe(true);

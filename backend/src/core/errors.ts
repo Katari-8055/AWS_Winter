@@ -21,7 +21,9 @@ export type DomainErrorCode =
   /** The proof key is not one issued for this claim, or the file is missing/too big/wrong type. */
   | 'PROOF_INVALID'
   | 'FORBIDDEN'
-  | 'INVALID_INPUT';
+  | 'INVALID_INPUT'
+  /** The Proof Lab fixtures (or its lab volunteer) are not in the table. */
+  | 'LAB_NOT_SEEDED';
 
 export class DomainError extends Error {
   constructor(

@@ -1,91 +1,19 @@
 import { loadConfig, corsOrigins } from '../config.js';
-import { makeDynamoDb } from '../adapters/local/db.js';
-import { systemClock } from '../adapters/local/system-clock.js';
-import { ulidIdGen } from '../adapters/local/ulid-id-gen.js';
-import { noopMetrics } from '../adapters/local/noop-metrics.js';
-import { composeAuth } from './compose-auth.js';
-import { makeLocalNotifier } from '../adapters/local/notifier.js';
-import { makeLocalStorage } from '../adapters/local/storage.js';
-import { makeMockWeather, MockWeather } from '../adapters/local/mock-weather.js';
-import { makeOpenMeteoWeather } from '../adapters/local/open-meteo-weather.js';
+import { compose } from '../composition.js';
 import { makeNodeCronScheduler } from '../adapters/local/node-cron-scheduler.js';
 import { JOBS } from '../core/jobs/index.js';
 import { jobDepsFrom } from './jobs.js';
-import type { AppDeps } from './deps.js';
 import { buildApp } from './app.js';
 
+/**
+ * The long-running server (`npm run dev`). Adapters come from composition.ts,
+ * the only module that knows both sets; on AWS the same app runs behind
+ * src/lambda/api.ts instead, and EventBridge replaces node-cron.
+ */
 async function main(): Promise<void> {
   const cfg = loadConfig();
-
-  const db = makeDynamoDb({
-    tableName: cfg.TABLE_NAME,
-    region: cfg.AWS_REGION,
-    ...(cfg.DDB_ENDPOINT ? { endpoint: cfg.DDB_ENDPOINT } : {}),
-    ...(cfg.APP_ENV === 'local'
-      ? { credentials: { accessKeyId: 'local', secretAccessKey: 'local' } }
-      : {}),
-  });
-
-  if (cfg.APP_ENV === 'local') {
-    const created = await db.ensureTable();
-    console.log(
-      created
-        ? `[db] created table ${cfg.TABLE_NAME} with GSI1-GSI4`
-        : `[db] table ${cfg.TABLE_NAME} already present`,
-    );
-  }
-
-  const storage = makeLocalStorage({
-    dir: cfg.UPLOAD_DIR,
-    secret: cfg.STORAGE_SIGNING_SECRET,
-    baseUrl: cfg.PUBLIC_API_URL,
-    clock: systemClock,
-  });
-
-  const jobLog = (message: string, detail?: unknown): void => {
-    if (detail === undefined) console.log(`[jobs] ${message}`);
-    else console.warn(`[jobs] ${message}`, detail);
-  };
-
-  /*
-   * Mock is the default. Delhi reads about 18 C on a December afternoon, which
-   * scores no cold boost at all, so live mode would make the cold factor
-   * invisible in exactly the demo it exists for.
-   */
-  const weather =
-    cfg.WEATHER_MODE === 'live'
-      ? makeOpenMeteoWeather({
-          url: cfg.OPEN_METEO_URL,
-          timeoutMs: cfg.WEATHER_TIMEOUT_MS,
-          log: jobLog,
-        })
-      : makeMockWeather();
-
-  const deps: AppDeps = {
-    env: cfg.APP_ENV,
-    db,
-    clock: systemClock,
-    idGen: ulidIdGen,
-    metrics: noopMetrics,
-    // Pre-flight BLOCKER 1: the verifier follows APP_ENV. On AWS this throws
-    // until the Phase 8 Cognito adapter is passed in as `aws`.
-    auth: composeAuth(cfg, { warn: (m) => console.warn(m) }),
-    notifier: makeLocalNotifier({ db, clock: systemClock, idGen: ulidIdGen }),
-    storage,
-    // The local adapter serves the bytes; the S3 adapter will not.
-    ...(cfg.APP_ENV === 'local' ? { files: storage } : {}),
-    claimTtlSeconds: cfg.CLAIM_TTL_SECONDS,
-    uploadUrlTtlSeconds: cfg.UPLOAD_URL_TTL_SECONDS,
-    downloadUrlTtlSeconds: cfg.DOWNLOAD_URL_TTL_SECONDS,
-    weather,
-    shortageWaitMinutes: cfg.SHORTAGE_WAIT_MINUTES,
-    jobsEnabled: cfg.JOBS_ENABLED,
-    allowDemoReset: cfg.ALLOW_DEMO_RESET,
-    ...(weather instanceof MockWeather
-      ? { setWeatherOverride: (area: string, tempC: number) => weather.setOverride(area, tempC) }
-      : {}),
-    jobLog,
-  };
+  const { deps, db } = await compose(cfg);
+  const jobLog = deps.jobLog ?? ((m: string) => console.log(m));
 
   const app = await buildApp({
     deps,

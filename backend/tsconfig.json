@@ -2,7 +2,10 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "types": ["node"],
-    "rootDir": "."
+    // The repo root, not ".": test/scripts-aws.test.ts checks the operator
+    // scripts' logic (scripts/lib/aws-ops.ts). Type-check only (noEmit); the
+    // Lambda bundle is built by esbuild from the entry points.
+    "rootDir": ".."
   },
   "include": ["src/**/*.ts", "test/**/*.ts"],
   "exclude": ["node_modules", "dist", "**/*.tmp.ts"]

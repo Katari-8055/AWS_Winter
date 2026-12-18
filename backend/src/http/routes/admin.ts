@@ -110,8 +110,11 @@ export async function adminRoutes(app: FastifyInstance, deps: AppDeps): Promise<
       }
 
       const { area, tempC } = parsed.data;
-      // Only the mock source can be overridden; a live reading is a fact.
-      if (deps.setWeatherOverride) deps.setWeatherOverride(area, tempC);
+      // S6: the override is stored in DynamoDB, so every API instance and the
+      // weather job's Lambda see it until it expires.
+      const held = deps.setWeatherOverride
+        ? ((await deps.setWeatherOverride(area, tempC)) ?? undefined)
+        : undefined;
 
       const coldBoost = coldBoostFor(tempC);
       const row = {
@@ -125,11 +128,13 @@ export async function adminRoutes(app: FastifyInstance, deps: AppDeps): Promise<
 
       return reply.send({
         area: row,
-        applied: deps.weather.mode === 'mock',
-        note:
-          deps.weather.mode === 'mock'
+        applied: deps.setWeatherOverride !== undefined,
+        ...(held ? { expiresAt: held.expiresAt } : {}),
+        note: held
+          ? `Override held until ${held.expiresAt}, then live readings take over again.`
+          : deps.setWeatherOverride
             ? 'Override held until the next restart.'
-            : 'Weather is in live mode: the next scheduled run will overwrite this.',
+            : 'No override store: the next scheduled run will overwrite this.',
       });
     },
   );

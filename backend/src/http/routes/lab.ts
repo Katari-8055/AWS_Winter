@@ -21,7 +21,8 @@ import { sendError } from '../errors.js';
 import * as k from '../../core/keys.js';
 import { rowToRequest, rowToStock } from '../../core/rows.js';
 import { LAB_CENTRE, LAB_REQUEST } from '../../core/seed.js';
-import { resetLab } from '../../core/lab.js';
+import { findLabVolunteerId, labBurst, resetLab } from '../../core/lab.js';
+import { DomainError } from '../../core/errors.js';
 
 export async function labRoutes(app: FastifyInstance, deps: AppDeps): Promise<void> {
   /** Put the lab back to 10 blankets and an open request. */
@@ -65,6 +66,47 @@ export async function labRoutes(app: FastifyInstance, deps: AppDeps): Promise<vo
         lab: true,
         sampleData: true,
       });
+    },
+  );
+
+  /**
+   * Phase 8 fallback: the burst, server-side (POST /admin/lab/burst).
+   *
+   * Admin only, no input. Fires the 20 Proof Lab claims inside this one process
+   * with Promise.all, through the unchanged createClaim, AS THE LAB VOLUNTEER
+   * (found by its lab flag; on AWS the `lab-runner` Cognito user). Use it when
+   * the account's Lambda concurrency quota is too low for the browser burst.
+   */
+  app.post(
+    '/admin/lab/burst',
+    { preHandler: [app.authenticate, requireRole('admin')] },
+    async (request, reply) => {
+      try {
+        const volunteerId = await findLabVolunteerId(deps.db);
+        if (!volunteerId) {
+          throw new DomainError(
+            'LAB_NOT_SEEDED',
+            'The Proof Lab volunteer is not in the table. Run the seed first.',
+          );
+        }
+        const result = await labBurst(
+          {
+            db: deps.db,
+            clock: deps.clock,
+            idGen: deps.idGen,
+            metrics: deps.metrics,
+            claimTtlSeconds: deps.claimTtlSeconds,
+          },
+          { volunteerId, newId: () => deps.idGen.next() },
+        );
+        request.log.info(
+          { successes: result.successes, conflicts: result.conflicts, errors: result.errors },
+          'proof lab burst',
+        );
+        return reply.send({ ...result, volunteerId, lab: true, sampleData: true });
+      } catch (err) {
+        return sendError(reply, err);
+      }
     },
   );
 }

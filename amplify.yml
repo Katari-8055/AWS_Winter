@@ -1,0 +1,26 @@
+# AWS Amplify Hosting build for the monorepo (frontend only; the API is the SAM stack).
+# Set in the Amplify console (App settings > Environment variables), from
+# `npm run outputs:env`:
+#   AMPLIFY_MONOREPO_APP_ROOT=frontend
+#   VITE_API_URL, VITE_AUTH_MODE=cognito, VITE_AWS_REGION,
+#   VITE_COGNITO_USER_POOL_ID, VITE_COGNITO_CLIENT_ID,
+#   VITE_DEMO_PASSWORD (throwaway; public in the bundle; never reuse it)
+# SPA routing: add the rewrite in Rewrites and redirects (docs/DEPLOY_STEPS.md):
+#   source </^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|webmanifest)$)([^.]+$)/>
+#   target /index.html   type 200 (Rewrite)
+version: 1
+applications:
+  - appRoot: frontend
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            # npm workspaces: install from the repo root, where package-lock.json lives.
+            - cd .. && npm ci --workspace frontend --include-workspace-root=false && cd frontend
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: dist
+        files:
+          - '**/*'

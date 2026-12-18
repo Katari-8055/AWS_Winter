@@ -19,7 +19,8 @@ import {
 } from 'react';
 import type { AuthClient, Session } from './AuthClient.js';
 import { clearAllClaimIds } from '../lib/claim-key.js';
-import { LocalAuthClient } from './LocalAuthClient.js';
+import { QueryClientContext } from '@tanstack/react-query';
+import { makeAuthClient } from './makeAuthClient.js';
 
 export interface AuthState {
   session: Session | null;
@@ -40,12 +41,14 @@ export function AuthProvider({
   initialSession,
 }: {
   children: ReactNode;
-  /** Overridden in tests; the app uses the local demo client. */
+  /** Overridden in tests; the app picks by VITE_AUTH_MODE (local demo or Cognito). */
   client?: AuthClient;
   /** Lets a test start signed in without stubbing storage. */
   initialSession?: Session | null;
 }) {
-  const authClient = useMemo(() => client ?? new LocalAuthClient(), [client]);
+  const authClient = useMemo(() => client ?? makeAuthClient(), [client]);
+  // Optional: a test may render the provider without a query client.
+  const queryClient = useContext(QueryClientContext);
   const [session, setSession] = useState<Session | null>(initialSession ?? null);
   const [restoring, setRestoring] = useState(initialSession === undefined);
   const mounted = useRef(true);
@@ -91,8 +94,21 @@ export function AuthProvider({
     authClient.signOut();
     // The next account in this tab must not inherit a half-used idempotency key.
     clearAllClaimIds();
+    // Nor another account's cached requests, claims or stock (Phase 8).
+    queryClient?.clear();
     setSession(null);
-  }, [authClient]);
+  }, [authClient, queryClient]);
+
+  // A token refreshed in the background replaces the old one; a refresh that
+  // found the session revoked signs out (Cognito; the demo client never does).
+  useEffect(() => {
+    if (!authClient.subscribe) return undefined;
+    return authClient.subscribe((next) => {
+      if (!mounted.current) return;
+      if (next) setSession(next);
+      else signOut();
+    });
+  }, [authClient, signOut]);
 
   const value = useMemo<AuthState>(
     () => ({

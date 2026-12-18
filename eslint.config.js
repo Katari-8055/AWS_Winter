@@ -160,9 +160,47 @@ export default tseslint.config(
     },
   },
 
+  // ---- Phase 8: shared adapters serve both families, so they import neither ----
+  {
+    files: ['backend/src/adapters/shared/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/adapters/local/**', '**/adapters/aws/**'],
+              message: 'shared adapters must not import local or aws adapters.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-properties': NO_PROCESS_ENV,
+    },
+  },
+
+  // ---- Phase 8: Lambda entry points get adapters from composition.ts only ----
+  {
+    files: ['backend/src/lambda/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/adapters/**'],
+              message: 'Lambda handlers get their adapters from src/composition.ts only.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-properties': NO_PROCESS_ENV,
+    },
+  },
+
   // ---- only config.ts reads env ----
   {
-    files: ['backend/src/http/**/*.ts'],
+    files: ['backend/src/http/**/*.ts', 'backend/src/composition.ts'],
     rules: { 'no-restricted-properties': NO_PROCESS_ENV },
   },
 

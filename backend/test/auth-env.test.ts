@@ -27,6 +27,11 @@ const awsEnv = {
   STORAGE_SIGNING_SECRET: 'a-real-secret-from-secrets-manager',
   DEMO_JWT_SECRET: 'a-different-real-secret-for-demo-tokens',
   CORS_ORIGIN: 'https://winterrelief.example',
+  // Phase 8: the AWS adapters' resources are required on AWS.
+  COGNITO_USER_POOL_ID: 'ap-south-1_AbCdEf123',
+  COGNITO_CLIENT_ID: '1example23456789abcdefghij',
+  PROOF_BUCKET: 'winterrelief-proofs-123456789012',
+  ALERT_TOPIC_ARN: 'arn:aws:sns:ap-south-1:123456789012:winterrelief-alerts',
 } as NodeJS.ProcessEnv;
 
 /** Anything a route touches before auth would throw here and surface as a 500. */
@@ -74,9 +79,13 @@ async function forgedAdminToken(): Promise<string> {
 const PUBLIC = new Set(['GET /health']);
 
 describe('config refuses demo-token secrets off-local', () => {
-  it('throws on AWS when DEMO_JWT_SECRET is missing', () => {
+  // Rewritten in Phase 8 (owner's decision 1): the demo verifier is refused on
+  // AWS whatever the secret, so the secret is not needed there. The published
+  // default is still refused if someone sets it (next test), and a forged HS256
+  // token is still a 401 on every protected route (below, unchanged).
+  it('does not need DEMO_JWT_SECRET on AWS', () => {
     const { DEMO_JWT_SECRET: _omit, ...env } = awsEnv;
-    expect(() => loadConfig(env)).toThrow(/DEMO_JWT_SECRET/);
+    expect(loadConfig(env).APP_ENV).toBe('aws');
   });
 
   it('throws on AWS when DEMO_JWT_SECRET is the published default', () => {
@@ -160,8 +169,10 @@ describe('buildApp on AWS', () => {
       (r) => r.method !== 'HEAD' && r.method !== 'OPTIONS' && !PUBLIC.has(`${r.method} ${r.url}`),
     );
     // A vacuous pass would be worse than a failure.
-    // 30 AWS routes (no demo-login, no local-storage) minus the public /health.
-    expect(protectedRoutes.length).toBe(29);
+    // 31 AWS routes (no demo-login, no local-storage) minus the public /health.
+    // Phase 8: + POST /admin/lab/burst (29 -> 30), the same route the matrix
+    // test counts (33 -> 34). Still an exact count, still every route probed.
+    expect(protectedRoutes.length).toBe(30);
 
     const wrong: string[] = [];
     for (const r of protectedRoutes) {

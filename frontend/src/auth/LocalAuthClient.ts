@@ -49,4 +49,10 @@ export class LocalAuthClient implements AuthClient {
   signOut(): void {
     clearStoredSession();
   }
+
+  /** The seeded Proof Lab volunteer; its token is never stored. */
+  async labToken(): Promise<string> {
+    const { token } = await demoLogin('vol-lab');
+    return token;
+  }
 }

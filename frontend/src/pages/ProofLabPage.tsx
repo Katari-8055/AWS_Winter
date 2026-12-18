@@ -19,13 +19,12 @@ import { ProofLabResults } from '../components/ProofLabResults.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useResetLab } from '../hooks/useApi.js';
-import { demoLogin, getLabState, getStats, ApiError } from '../api/client.js';
+import { getLabState, getStats, ApiError } from '../api/client.js';
 import { runLabBurst, type LabRunResult } from '../lib/proof-lab.js';
 import type { PublicStats } from '../api/types.js';
 
 /** The Proof Lab fixtures, seeded with exactly these ids. */
 const LAB = {
-  volunteerId: 'vol-lab',
   requestId: 'req-lab-blanket',
   centreId: 'centre-lab',
   itemId: 'BLANKET',
@@ -42,7 +41,7 @@ interface RunState {
 }
 
 export default function ProofLabPage() {
-  const { session } = useAuth();
+  const { session, client } = useAuth();
   const { push } = useToast();
   const resetLab = useResetLab();
 
@@ -59,10 +58,11 @@ export default function ProofLabPage() {
       /*
        * POST /claims is volunteer-only, and the lab has a volunteer of its
        * own so these claims never land in the demo volunteer's deliveries.
-       * An admin watching the dashboard can still run the test.
+       * An admin watching the dashboard can still run the test. Locally that
+       * is `vol-lab`; on AWS the `lab-runner` Cognito user (Phase 8), on a
+       * session of its own so nobody is signed out to run the lab.
        */
-      const labSession = await demoLogin(LAB.volunteerId);
-      const labToken = labSession.token;
+      const labToken = await client.labToken();
 
       const statsBefore = await getStats({ token });
       const result = await runLabBurst({
@@ -101,7 +101,7 @@ export default function ProofLabPage() {
     } finally {
       setRunning(false);
     }
-  }, [push, token]);
+  }, [push, token, client]);
 
   const onReset = useCallback(() => {
     resetLab.mutate(undefined, {

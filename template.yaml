@@ -1,0 +1,674 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  WinterRelief (Phase 8): donated winter items matched to shelters through volunteers.
+  HTTP API + Lambda (Fastify), DynamoDB single table, S3 proof photos, Cognito, SNS alerts,
+  EventBridge Scheduler jobs, CloudWatch dashboard. All demo data is labelled sample data.
+
+# -----------------------------------------------------------------------------
+# Parameters. Everything else is derived from the resources below.
+# -----------------------------------------------------------------------------
+Parameters:
+  CorsOrigin:
+    # The ONLY browser origin allowed to call the API and to PUT/GET proof photos
+    # on S3. First deploy: leave the localhost default. After Amplify gives you a
+    # URL, deploy again with CorsOrigin=https://main.<id>.amplifyapp.com
+    # (no trailing slash). The API refuses to start without it (pre-flight S5).
+    Type: String
+    Default: http://localhost:5173
+    AllowedPattern: ^https?://[^/,\s]+$
+    ConstraintDescription: One origin, e.g. https://main.d1abc.amplifyapp.com, no trailing slash.
+  ClaimTtlSeconds:
+    # How long a CLAIMED claim holds its stock before the expiry job returns it.
+    # 900 = 15 minutes. A demo can use 120 to watch an expiry happen.
+    Type: Number
+    Default: 900
+    MinValue: 60
+    MaxValue: 86400
+  ShortageWaitMinutes:
+    # How long a CRITICAL/HIGH request may sit uncovered before the shortage job
+    # alerts admins (in-app + SNS email).
+    Type: Number
+    Default: 60
+    MinValue: 1
+    MaxValue: 10080
+  AllowDemoReset:
+    # 'true' enables POST /admin/reset-demo, which DELETES EVERY ROW and reseeds.
+    # It also grants the API dynamodb:Scan and BatchWriteItem, which it needs only
+    # for that. Keep 'false' for a judged deploy. The Proof Lab reset works
+    # either way (it needs neither permission).
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  WeatherMode:
+    # live = Open-Meteo every 30 minutes. mock = fixed per-area temperatures.
+    # Either way an admin override is stored in DynamoDB and holds for 2 hours (S6).
+    Type: String
+    Default: live
+    AllowedValues: [live, mock]
+  AlertEmail:
+    # Receives SHORTAGE and claim-expired alerts and the API error alarm. AWS
+    # sends a confirmation email first: click the link or nothing arrives.
+    Type: String
+    AllowedPattern: ^[^@\s]+@[^@\s]+\.[^@\s]+$
+    ConstraintDescription: A valid email address.
+  # No DemoJwtSecret: with APP_ENV=aws the demo token verifier is refused at
+  # startup whatever the secret, so the API does not need one (Phase 8, decision 1).
+
+Conditions:
+  DemoResetAllowed: !Equals [!Ref AllowDemoReset, 'true']
+
+# -----------------------------------------------------------------------------
+# Shared by every function.
+# -----------------------------------------------------------------------------
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    CodeUri: backend/
+    MemorySize: 512
+    Timeout: 15
+    Tracing: Disabled
+    Environment:
+      Variables:
+        APP_ENV: aws
+        LOG_LEVEL: info
+        NODE_OPTIONS: --enable-source-maps
+        TABLE_NAME: !Ref Table
+        CORS_ORIGIN: !Ref CorsOrigin
+        COGNITO_USER_POOL_ID: !Ref UserPool
+        COGNITO_CLIENT_ID: !Ref UserPoolClient
+        PROOF_BUCKET: !Ref ProofBucket
+        ALERT_TOPIC_ARN: !Ref AlertTopic
+        CLAIM_TTL_SECONDS: !Ref ClaimTtlSeconds
+        SHORTAGE_WAIT_MINUTES: !Ref ShortageWaitMinutes
+        ALLOW_DEMO_RESET: !Ref AllowDemoReset
+        WEATHER_MODE: !Ref WeatherMode
+        METRICS_NAMESPACE: WinterRelief
+        # Cron is node-cron's switch; on AWS EventBridge Scheduler runs the jobs.
+        JOBS_ENABLED: 'false'
+        # Unused on AWS (S3 signs proof URLs), but config.ts refuses the published
+        # local default when APP_ENV=aws, so a random one is generated below.
+        STORAGE_SIGNING_SECRET: !Sub '{{resolve:secretsmanager:${StorageSigningSecret}:SecretString}}'
+
+Resources:
+  # ---------------------------------------------------------------- data
+  Table:
+    # One table for every entity (docs/DATA_MODEL.md). On-demand, PITR on.
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      AttributeDefinitions:
+        - { AttributeName: PK, AttributeType: S }
+        - { AttributeName: SK, AttributeType: S }
+        - { AttributeName: GSI1PK, AttributeType: S }
+        - { AttributeName: GSI1SK, AttributeType: S }
+        - { AttributeName: GSI2PK, AttributeType: S }
+        - { AttributeName: GSI2SK, AttributeType: S }
+        - { AttributeName: GSI3PK, AttributeType: S }
+        - { AttributeName: GSI3SK, AttributeType: S }
+        - { AttributeName: GSI4PK, AttributeType: S }
+        - { AttributeName: GSI4SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: PK, KeyType: HASH }
+        - { AttributeName: SK, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: GSI1
+          KeySchema:
+            - { AttributeName: GSI1PK, KeyType: HASH }
+            - { AttributeName: GSI1SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: GSI2
+          KeySchema:
+            - { AttributeName: GSI2PK, KeyType: HASH }
+            - { AttributeName: GSI2SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: GSI3
+          KeySchema:
+            - { AttributeName: GSI3PK, KeyType: HASH }
+            - { AttributeName: GSI3SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+        - IndexName: GSI4
+          KeySchema:
+            - { AttributeName: GSI4PK, KeyType: HASH }
+            - { AttributeName: GSI4SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  ProofBucket:
+    # Private. Browsers reach it only through 5-minute presigned URLs.
+    Type: AWS::S3::Bucket
+    # Delete fails while the bucket holds objects; DEPLOY_STEPS.md says how to empty it.
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: [!Ref CorsOrigin]
+            AllowedMethods: [PUT, GET, HEAD]
+            # The browser sends exactly the Content-Type the URL was signed with.
+            AllowedHeaders: [content-type]
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-proof-photos
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  ProofBucketPolicy:
+    # Refuse plain HTTP, so a presigned URL is only ever used over TLS.
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ProofBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt ProofBucket.Arn
+              - !Sub '${ProofBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  StorageSigningSecret:
+    # Random value for STORAGE_SIGNING_SECRET (see Globals). Never used on AWS.
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: WinterRelief STORAGE_SIGNING_SECRET placeholder (unused with S3; required non-default by config).
+      GenerateSecretString:
+        PasswordLength: 48
+        ExcludePunctuation: true
+
+  # ------------------------------------------------------------ alerts
+  AlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: WinterRelief alerts
+
+  AlertEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref AlertTopic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # ------------------------------------------------------------ sign-in
+  UserPool:
+    # Demo accounts are created by scripts/seed-aws.ts; nobody can sign up.
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub '${AWS::StackName}-users'
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: admin_only
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+      Schema:
+        # custom:orgId - which centre or shelter the user acts for. Set by an
+        # admin; NOT in the app client's WriteAttributes, so users cannot change it.
+        - Name: orgId
+          AttributeDataType: String
+          Mutable: true
+          StringAttributeConstraints:
+            MinLength: '0'
+            MaxLength: '64'
+
+  UserPoolClient:
+    # Public SPA client: no secret. ID tokens (which carry custom:orgId) for 1 h.
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref UserPool
+      ClientName: !Sub '${AWS::StackName}-web'
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 1
+      IdTokenValidity: 1
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        AccessToken: hours
+        IdToken: hours
+        RefreshToken: days
+      EnableTokenRevocation: true
+      PreventUserExistenceErrors: ENABLED
+      ReadAttributes: [name, custom:orgId]
+      WriteAttributes: [name]
+
+  VolunteerGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { UserPoolId: !Ref UserPool, GroupName: volunteer, Description: Claims and delivers }
+  ShelterGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { UserPoolId: !Ref UserPool, GroupName: shelter, Description: 'Posts needs and confirms deliveries' }
+  CentreGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { UserPoolId: !Ref UserPool, GroupName: centre, Description: 'Holds stock and hands it over' }
+  AdminGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { UserPoolId: !Ref UserPool, GroupName: admin, Description: Operates the network }
+
+  # ---------------------------------------------------------------- API
+  HttpApi:
+    # Two checks on every protected request: this JWT authorizer rejects a bad
+    # token before a Lambda runs; the app then verifies it again and reads the
+    # role (cognito:groups) and org (custom:orgId). /health is public.
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 100
+        ThrottlingRateLimit: 50
+      CorsConfiguration:
+        # API Gateway answers preflight itself, before the authorizer runs.
+        AllowOrigins: [!Ref CorsOrigin]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+        AllowCredentials: false
+        MaxAge: 600
+      Auth:
+        DefaultAuthorizer: CognitoJwt
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}'
+              audience: [!Ref UserPoolClient]
+
+  ApiLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-api'
+      RetentionInDays: 14
+
+  ApiFunction:
+    # The same Fastify app as `npm run dev`, behind @fastify/aws-lambda (payload v2).
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: node22
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/lambda/api.ts]
+        OutExtension: [.js=.mjs]
+        # Some dependencies still call require(); give the ESM bundle one.
+        Banner:
+          - js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-api'
+      Description: WinterRelief HTTP API (Fastify)
+      Handler: api.handler
+      LoggingConfig:
+        LogGroup: !Ref ApiLogGroup
+        LogFormat: Text
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /health
+            Method: GET
+            Auth:
+              Authorizer: NONE
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            # Item reads and writes on the table and its 4 GSIs. Transactions
+            # (TransactWriteItems) are authorised per item through Put/Update/
+            # Delete/ConditionCheckItem. The Proof Lab reset (POST /lab/reset)
+            # and burst (POST /admin/lab/burst) use only GetItem, Query and
+            # TransactWriteItems, so they work with AllowDemoReset=false.
+            - Sid: TableItems
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:ConditionCheckItem
+              Resource:
+                - !GetAtt Table.Arn
+                - !Sub '${Table.Arn}/index/*'
+            # Only POST /admin/reset-demo scans and batch-writes (wipe + reseed),
+            # so only when AllowDemoReset=true.
+            - !If
+              - DemoResetAllowed
+              - Sid: DemoResetOnly
+                Effect: Allow
+                Action: [dynamodb:Scan, dynamodb:BatchWriteItem]
+                Resource: !GetAtt Table.Arn
+              - !Ref AWS::NoValue
+            # Presigned PUT/GET are signed with this role, so it needs Put/Get;
+            # HeadObject and the ranged-GET sniff (S7) need GetObject. proofs/* only.
+            - Sid: ProofPhotos
+              Effect: Allow
+              Action: [s3:PutObject, s3:GetObject]
+              Resource: !Sub '${ProofBucket.Arn}/proofs/*'
+            - Sid: Alerts
+              Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AlertTopic
+
+  # ------------------------------------------------------ scheduled jobs
+  # EventBridge Scheduler invokes these. NO reserved concurrency anywhere: a new
+  # account may have a total limit of 10 and AWS keeps 10 unreserved, so any
+  # reservation would fail the deploy. Overlapping runs are safe: the expiry job
+  # moves stock only through conditional transactions pinned to each claim's
+  # status and qty, so a second runner's write for the same claim is refused,
+  # never applied twice.
+  ExpireClaimsLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-expire-claims'
+      RetentionInDays: 14
+
+  ExpireClaimsFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: node22
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/lambda/expire-claims.ts]
+        OutExtension: [.js=.mjs]
+        Banner:
+          - js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-expire-claims'
+      Description: Return stock from claims nobody picked up in time
+      Handler: expire-claims.handler
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref ExpireClaimsLogGroup
+        LogFormat: Text
+      Events:
+        EveryMinute:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(1 minute)
+            RetryPolicy:
+              # The next run is a minute away; retrying would only overlap it.
+              MaximumRetryAttempts: 0
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            # Query GSI3 (open claims by expiry), Get the claim/request, one
+            # TransactWriteItems per expiry (Update stock, claim, request + Put
+            # ledger), Put the NOTIF and activity rows.
+            - Sid: TableItems
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:ConditionCheckItem
+              Resource:
+                - !GetAtt Table.Arn
+                - !Sub '${Table.Arn}/index/*'
+            - Sid: Alerts
+              Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AlertTopic
+
+  UpdateWeatherLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-update-weather'
+      RetentionInDays: 14
+
+  UpdateWeatherFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: node22
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/lambda/update-weather.ts]
+        OutExtension: [.js=.mjs]
+        Banner:
+          - js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-update-weather'
+      Description: Refresh each shelter area's cold boost
+      Handler: update-weather.handler
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref UpdateWeatherLogGroup
+        LogFormat: Text
+      Events:
+        EveryHalfHour:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(30 minutes)
+            RetryPolicy:
+              MaximumRetryAttempts: 1
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            # Query shelters (GSI2), Get the admin override row (S6), Put the
+            # AREA row and an activity row. No update, delete or SNS.
+            - Sid: TableItems
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+              Resource:
+                - !GetAtt Table.Arn
+                - !Sub '${Table.Arn}/index/*'
+
+  CheckShortagesLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-check-shortages'
+      RetentionInDays: 14
+
+  CheckShortagesFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Format: esm
+        Target: node22
+        Platform: node
+        Minify: true
+        Sourcemap: true
+        EntryPoints: [src/lambda/check-shortages.ts]
+        OutExtension: [.js=.mjs]
+        Banner:
+          - js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-check-shortages'
+      Description: Alert admins about urgent requests nobody has covered
+      Handler: check-shortages.handler
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref CheckShortagesLogGroup
+        LogFormat: Text
+      Events:
+        EveryQuarterHour:
+          Type: ScheduleV2
+          Properties:
+            ScheduleExpression: rate(15 minutes)
+            RetryPolicy:
+              MaximumRetryAttempts: 1
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            # Query open requests and admins (GSI2), BatchGet orgs/items, Update
+            # the request's alertedAt, Put NOTIF and activity rows.
+            - Sid: TableItems
+              Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:BatchGetItem
+                - dynamodb:Query
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+              Resource:
+                - !GetAtt Table.Arn
+                - !Sub '${Table.Arn}/index/*'
+            - Sid: Alerts
+              Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AlertTopic
+
+  # ----------------------------------------------------------- monitoring
+  ApiErrorsAlarm:
+    # Any unhandled error in the API Lambda in a 5-minute window emails AlertEmail.
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: WinterRelief API Lambda is throwing errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertTopic]
+
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${AWS::StackName}-dashboard'
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            { "type": "metric", "x": 0, "y": 0, "width": 12, "height": 6,
+              "properties": { "title": "Claims: success vs conflict (no double-booking)", "region": "${AWS::Region}",
+                "view": "timeSeries", "stat": "Sum", "period": 60,
+                "metrics": [
+                  [ "WinterRelief", "ClaimSuccess", { "label": "Claim success" } ],
+                  [ "WinterRelief", "ClaimConflict", { "label": "Claim conflict (lost race)" } ],
+                  [ "WinterRelief", "ClaimRetries", { "label": "Transaction retries" } ],
+                  [ "WinterRelief", "ClaimsExpired", { "label": "Expired claims" } ]
+                ] } },
+            { "type": "metric", "x": 12, "y": 0, "width": 12, "height": 6,
+              "properties": { "title": "Lambda errors", "region": "${AWS::Region}",
+                "view": "timeSeries", "stat": "Sum", "period": 60,
+                "metrics": [
+                  [ "AWS/Lambda", "Errors", "FunctionName", "${ApiFunction}", { "label": "API" } ],
+                  [ "AWS/Lambda", "Errors", "FunctionName", "${ExpireClaimsFunction}", { "label": "expireClaims" } ],
+                  [ "AWS/Lambda", "Errors", "FunctionName", "${UpdateWeatherFunction}", { "label": "updateWeather" } ],
+                  [ "AWS/Lambda", "Errors", "FunctionName", "${CheckShortagesFunction}", { "label": "checkShortages" } ]
+                ] } },
+            { "type": "metric", "x": 0, "y": 6, "width": 12, "height": 6,
+              "properties": { "title": "API 4xx / 5xx", "region": "${AWS::Region}",
+                "view": "timeSeries", "stat": "Sum", "period": 60,
+                "metrics": [
+                  [ "AWS/ApiGateway", "4xx", "ApiId", "${HttpApi}", { "label": "4xx" } ],
+                  [ "AWS/ApiGateway", "5xx", "ApiId", "${HttpApi}", { "label": "5xx" } ],
+                  [ "AWS/ApiGateway", "Count", "ApiId", "${HttpApi}", { "label": "requests" } ]
+                ] } },
+            { "type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
+              "properties": { "title": "API latency (ms)", "region": "${AWS::Region}",
+                "view": "timeSeries", "period": 60,
+                "metrics": [
+                  [ "AWS/ApiGateway", "Latency", "ApiId", "${HttpApi}", { "stat": "p50", "label": "p50" } ],
+                  [ "AWS/ApiGateway", "Latency", "ApiId", "${HttpApi}", { "stat": "p90", "label": "p90" } ],
+                  [ "AWS/ApiGateway", "Latency", "ApiId", "${HttpApi}", { "stat": "p99", "label": "p99" } ]
+                ] } },
+            { "type": "metric", "x": 0, "y": 12, "width": 12, "height": 6,
+              "properties": { "title": "DynamoDB throttles", "region": "${AWS::Region}",
+                "view": "timeSeries", "stat": "Sum", "period": 60,
+                "metrics": [
+                  [ "AWS/DynamoDB", "ReadThrottleEvents", "TableName", "${Table}", { "label": "read throttles" } ],
+                  [ "AWS/DynamoDB", "WriteThrottleEvents", "TableName", "${Table}", { "label": "write throttles" } ]
+                ] } }
+          ]
+        }
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the API (VITE_API_URL)
+    Value: !Sub 'https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}'
+  UserPoolId:
+    Description: Cognito user pool (COGNITO_USER_POOL_ID, VITE_COGNITO_USER_POOL_ID)
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Description: Cognito app client (COGNITO_CLIENT_ID, VITE_COGNITO_CLIENT_ID)
+    Value: !Ref UserPoolClient
+  BucketName:
+    Description: Private proof-photo bucket
+    Value: !Ref ProofBucket
+  TableName:
+    Description: DynamoDB single table
+    Value: !Ref Table
+  AlertTopicArn:
+    Description: SNS topic for SHORTAGE / claim-expired alerts
+    Value: !Ref AlertTopic
+  DashboardUrl:
+    Description: CloudWatch dashboard
+    Value: !Sub 'https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${Dashboard}'
+  Region:
+    Description: Region the stack is in
+    Value: !Ref AWS::Region

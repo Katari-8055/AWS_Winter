@@ -27,6 +27,7 @@ const STATUS: Record<DomainErrorCode, number> = {
   PROOF_INVALID: 422,
   FORBIDDEN: 403,
   INVALID_INPUT: 400,
+  LAB_NOT_SEEDED: 409,
 };
 
 export function statusFor(code: DomainErrorCode): number {

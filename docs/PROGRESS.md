@@ -1597,3 +1597,170 @@ written as a failing test first. The failing output is quoted in PREFLIGHT_REPOR
   live-server browser walkthrough was not repeated.
 - Running the stock-race suite inside the full `verify` takes about 25 minutes, because
   every test file shares one DynamoDB Local. On its own it takes about 11.5 minutes.
+
+## Phase 8 - AWS-ready (adapters, SAM template, scripts, Cognito frontend). NOT deployed
+
+Nothing was created, changed or deleted on AWS. `sam deploy` was never run, and the AWS
+CLI is not installed. The deploy is `docs/DEPLOY_STEPS.md`, which the owner runs.
+
+### What was built
+
+- **`src/composition.ts`** is the only file that knows both adapter sets, chosen by
+  `APP_ENV`. `http/server.ts` (local) and `lambda/runtime.ts` (AWS) both call it.
+- **`adapters/shared/`:** code used by both sides, moved with `git mv`. It holds the
+  DynamoDB adapter (same code, no endpoint on AWS, consistent `get` by default), table
+  setup, weather, clock, ids, the proof byte sniff, and the new DynamoDB-backed weather
+  override. The `adapters/local/*` files re-export it.
+- **`adapters/aws/`:**
+  - `cognito-auth.ts`: aws-jwt-verify on the ID token. `sub`, exactly one of the four
+    groups (else 403 `NO_ROLE`), and `custom:orgId`. Plugged in through `composeAuth`.
+  - `storage.ts`: S3 presigned PUT/GET with the signed content type. `head()` does
+    HeadObject plus a ranged-GET magic-byte sniff (S7).
+  - `notifier.ts`: the in-app row always, plus SNS for SHORTAGE and CLAIM_EXPIRED; SNS
+    failures are logged and swallowed.
+  - `emf-metrics.ts`: CloudWatch EMF on stdout.
+- **`lambda/`:** the API handler (`@fastify/aws-lambda`, payload v2, one Fastify per warm
+  instance) and 3 job handlers calling the same core jobs.
+- **Config (zod):**
+  - On aws, these are required: `CORS_ORIGIN` (S5), `COGNITO_USER_POOL_ID` (must be in
+    `AWS_REGION`), `COGNITO_CLIENT_ID`, `PROOF_BUCKET` and `ALERT_TOPIC_ARN`.
+  - `WEATHER_MODE` defaults to live on aws and mock locally (S6).
+  - New: `WEATHER_OVERRIDE_MINUTES` and `METRICS_NAMESPACE`.
+  - `loadSeedConfig()` for the scripts. `DEMO_PASSWORD` is checked, and its value is
+    never echoed.
+- **Lint:** new rules. `adapters/shared` may not import local or aws code. `lambda/`
+  reaches adapters only through `composition.ts`. Neither reads `process.env`.
+- **Core:** only the approved changes.
+  - The one line `metrics.count('ClaimRetries', 1)` in claim.ts's retry branch.
+  - `SeedOptions.userIds.lab`.
+  - `LAB_NOT_SEEDED`.
+  - `findLabVolunteerId` and `labBurst` in lab.ts. `labBurst` fires N claims through
+    the unchanged `createClaim`.
+- **Route:** `POST /admin/lab/burst` (admin only) runs the Proof Lab's 20 claims inside one
+  Lambda, for an account with a low Lambda concurrency quota. Added to
+  `docs/AUTH_MATRIX.md`.
+- **`template.yaml`:**
+  - Table: 4 GSIs, PITR, TTL.
+  - S3: private, SSE, TLS-only, CORS, 30-day lifecycle.
+  - SNS topic with an email subscription.
+  - Cognito: 4 groups, `orgId` read-only, admin-create-only, no client secret,
+    1 h / 30 d tokens.
+  - HTTP API: JWT authorizer, `/health` public, throttle 100/50.
+  - 4 Lambdas: Node 22, arm64, esbuild.
+  - 3 EventBridge Scheduler jobs, with **no reserved concurrency**.
+  - Per-function least-privilege IAM. Scan and BatchWrite are granted only when
+    `AllowDemoReset=true`.
+  - 14-day logs, a dashboard, and an API error alarm.
+  - A Secrets Manager `StorageSigningSecret`.
+  - Outputs, plus `AlertTopicArn`.
+- **Scripts:**
+  - `outputs-to-env.ts` writes `.env.aws` and `frontend/.env.production`.
+  - `seed-aws.ts`: 4 demo users plus `lab-runner`, idempotent, refuses a table that holds
+    claims (S1).
+  - `reset-aws.ts` (`--yes` required).
+  - `proof-lab-aws.ts`: browser-style burst, or `--server`.
+- **Frontend:**
+  - `CognitoAuthClient` (amazon-cognito-identity-js v10) behind `AuthClient`, chosen by
+    `VITE_AUTH_MODE`. Tokens are kept in sessionStorage and refreshed 5 minutes before
+    expiry; a revoked refresh signs out.
+  - `labToken()` signs `lab-runner` in on a separate in-memory session.
+  - Sign-out now also clears the react-query cache.
+  - The "Try as ..." buttons use the `demo-<role>` Cognito users.
+  - `frontend/.env.example`, `vite-env.d.ts`, `amplify.yml`.
+- **Docs:** `docs/AWS_EXPLAINED.md`, `docs/DEPLOY_STEPS.md`, BUGS.md (S1, S5, S6, S7,
+  S11, plus P8-1 to P8-5), DATA_MODEL.md (`WXOVR#` row), `.env.example`.
+
+### Key decisions (owner's answers to the plan)
+
+1. `DEMO_JWT_SECRET` is optional on aws; the published default is still refused.
+2. `VITE_DEMO_PASSWORD` is in the Amplify build. It is a throwaway, public by design,
+   never to be reused.
+3. The one-line `ClaimRetries` metric in core.
+4. `nodejs22.x`, esbuild target node22.
+5. SAM CLI 1.175.0 installed with winget. The AWS CLI is not installed. Credentials were
+   not configured.
+6. Proof Lab on AWS uses the 5th user `lab-runner`, plus the server-side burst route.
+
+- No reserved concurrency on any Lambda. The expiry job is idempotent through conditional
+  transactions, as the template comment says.
+- The lab reset and the burst use only GetItem, Query and TransactWriteItems, so both
+  work with `AllowDemoReset=false`. This is stated in the IAM comments.
+
+### Existing tests changed (none weakened)
+
+- `auth-env.test.ts`:
+  - "throws on AWS when DEMO_JWT_SECRET is missing" was rewritten as "does not need
+    DEMO_JWT_SECRET on AWS; default still refused" (approved, answer 1).
+  - The forged-HS256-token test's logic is unchanged. Its exact route count went from
+    29 to 30 because of the new `/admin/lab/burst`, which it now also probes.
+  - The aws fixture gained the new required variables.
+- `auth-matrix.test.ts`:
+  - Its body moved into `auth-matrix-suite.ts`, so it runs in local mode and, in
+    `auth-matrix-aws.test.ts`, with real-format Cognito tokens.
+  - The exact route count went from 33 to 34.
+  - In aws mode only 3 local-only rows are skipped (demo-login and the unsigned
+    local-storage rows), and the list is asserted.
+- `config.test.ts`: two aws fixtures gained the new required variables (additive).
+- `storage-contract.ts`:
+  - Optional `capabilities` for S3: no time travel, bad bytes caught at DELIVERED, and
+    403 on a content-type mismatch. Its defaults are the local behaviour, so the local
+    run asserts exactly what it did before. The local suite is still 15/15.
+  - The tamper regex became case-insensitive, so it also finds `X-Amz-Signature`.
+  - Added: the mismatch case also asserts that nothing was stored.
+- `backend/tsconfig.json`: `rootDir` is now `..`, so the S1 test can type-check
+  `scripts/lib`. This is type-check only (noEmit).
+
+### New tests
+
+`config-aws`, `cognito-auth` (17), `weather-override`, `storage-s3` (18, including
+DELIVERED through the real app), `claim-retry-metric`, `lab-burst`, `notifier-aws`,
+`emf-metrics`, `lambda` (9), `scripts-aws` (12), `auth-matrix-aws`, `db-aws` and
+`storage-aws` (both behind `RUN_AWS_TESTS=1`, skipped by default and never run).
+Frontend: `CognitoAuthClient.test.ts` and `AuthContext.test.tsx`.
+
+- **Written before their code and seen failing first:** S5, S6, S7, the Cognito
+  verifier, the ClaimRetries metric, lab burst and the frontend auth tests.
+- **Written first, but no separate red run captured:** `notifier-aws` and `emf-metrics`.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npm run verify` (APP_ENV=local) | exit 0. Backend **52 files passed, 2 skipped / 569 passed, 4 skipped**. Frontend **16 files / 133 passed** |
+| `sam validate --lint --region ap-south-1` | `template.yaml is a valid SAM Template`, exit 0 |
+| `sam build` | `Build Succeeded`, 4 functions |
+| API Lambda bundle | **2.14 MiB zipped** (9.37 MiB unzipped, sourcemap included); each job 1.26 MiB zipped |
+| Offline smoke of the built `api.mjs` | `/health` 200 `env:"aws"`; `/tasks` 401; `/auth/demo-login` 404; `/local-storage/*` 404 |
+| Production build with `VITE_AUTH_MODE=cognito` | builds; no `global` shim needed |
+| `npm audit --omit=dev` | 0 vulnerabilities |
+| 20 parallel claims ×5 | 5 invocations × 5 rounds = **25/25 rounds `201=1 409=19 other=0`**, available 0, reserved 10, remaining 10/20 every round |
+| Playwright E2E | **6 passed** (2.1 min), unchanged suite |
+
+The first `npm run verify` attempt **failed**: 21 tests in 8 files, mostly timeouts.
+`sam build` was running at the same time against the same machine and DynamoDB Local.
+- One failure was real: the forged-token test's pinned count (fixed above).
+- One was a rule 8 assertion in `stock-races (b) concurrent`, directly after its
+  interleaved twin timed out at 600 s. All 7 affected files then passed alone (60
+  passed, 2 skipped, stock-races 8/8), and the full verify passed when re-run without
+  other load.
+- Recorded here because a timed-out race test keeps writing to the shared tables.
+
+### Not verifiable without an AWS account
+
+- Real Cognito tokens and JWKS, the HTTP API JWT authorizer and its 401 body.
+- S3 presigned URLs and bucket CORS against the real service.
+- EMF lines with `LogFormat: Text` turning into metrics, and the dashboard widgets.
+- SNS email delivery.
+- EventBridge Scheduler invoking the jobs.
+- IAM least privilege (an AccessDenied would only show at runtime).
+- The Amplify monorepo build, the SPA rewrite, and the Lambda concurrency quota.
+- `db-aws` and `storage-aws` exist for this and are run with `RUN_AWS_TESTS=1`.
+
+### Known issues
+
+- P8-1: a presigned PUT does not cap the upload size.
+- P8-2: the in-app `/admin/reset-demo` on aws reseeds with local ids; use `reset:aws`.
+- P8-3: API Gateway's 401 body differs from the app's.
+- P8-5: an unused `STORAGE_SIGNING_SECRET` costs about USD 0.40 a month.
+- See `docs/BUGS.md`.
+- Suggested tag after review and commit: **`v1.2-aws-ready`**. Not committed, not tagged.
