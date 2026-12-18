@@ -255,7 +255,19 @@
     "cancelledWithReturn": "Request cancelled. {{what}} returned to stock.",
     "notFoundTitle": "That request is not on your list",
     "notFoundBody": "It may belong to another shelter, or it may have been removed.",
-    "backToRequests": "Back to our requests"
+    "backToRequests": "Back to our requests",
+    "viewsLabel": "Which requests to show",
+    "tabActive": "Active",
+    "tabHistory": "History",
+    "priorityLabel": "Filter by priority",
+    "priorityAll": "All priorities",
+    "activeEmptyTitle": "Nothing is waiting",
+    "activeEmptyBody": "Every request is either completed or cancelled. Finished requests are under History.",
+    "filterEmptyTitle": "No active requests at this priority",
+    "filterEmptyBody": "Choose All priorities to see every active request.",
+    "historyEmptyTitle": "No history yet",
+    "historyEmptyBody": "Requests move here once everything has been received and confirmed, or once they are cancelled.",
+    "historyNote": "Finished requests, newest first. Open one to see its deliveries and proof photos."
   },
   "admin": {
     "title": "Overview",

@@ -1369,3 +1369,36 @@ New tests: `admin-views.test.ts` (stock totals match the seed and follow a
 claim; a confirmed delivery carries names and all three timestamps; newest
 first; Proof Lab excluded), both new routes added to the admin authz table, and
 the lifecycle happy path now asserts `confirmedAt` is stored.
+
+## Phase 7.7 - requests: Active / History tabs and a priority filter
+
+### What was built
+
+- `/shelter` (a shelter's "Our requests", and the admin's "Requests") now has
+  two tabs with counts: **Active** (Open, Partially covered, Covered) and
+  **History** (Completed, Cancelled).
+- Active is sorted most urgent first, then by most still missing, and has
+  priority chips (All, Critical, High, Normal, Low), each with icon, label and
+  count.
+- History is newest first (a cancel is dated by `cancelledAt`), with a short
+  note that a card opens its deliveries and proof photos.
+- The tab and filter live in the URL (`?view=history`, `?priority=CRITICAL`),
+  so returning from a request's detail page keeps them.
+- An admin's cards show the shelter's name.
+- Pure grouping and sorting in `lib/request-views.ts`; no backend change (the
+  server already sends every request with its derived status).
+
+### Verification
+
+| Check                       | Result                                        |
+| --------------------------- | --------------------------------------------- |
+| frontend typecheck and lint | clean                                         |
+| frontend tests              | 92 passed (5 new in `request-views.test.ts`)  |
+| Browser screenshots         | shelter and admin; Active, Critical, History  |
+
+### Known issues
+
+- A request counts as Completed only once the shelter has confirmed every unit;
+  delivered-but-unconfirmed stays in Active as Covered (by design).
+- Pre-existing: an admin's request list includes the Proof Lab shelter's
+  request. `GET /requests` returns lab rows to an admin on purpose; not changed.
