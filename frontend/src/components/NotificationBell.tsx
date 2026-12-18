@@ -19,6 +19,17 @@ import { useToast, type ToastTone } from './ToastProvider.jsx';
 import { EmptyState } from './EmptyState.jsx';
 import { Skeleton } from './Skeleton.jsx';
 
+/**
+ * How recent an alert has to be to interrupt somebody.
+ *
+ * Polling stops while the tab is hidden, so returning to a tab left open since
+ * yesterday evening delivers every alert written since, all at once - and the
+ * screen filled with shortage alerts that were up to sixteen hours old and had
+ * already been read. A toast says "this just happened"; anything older than
+ * this is history, and history belongs in the bell's list, not over the page.
+ */
+const TOAST_MAX_AGE_MS = 2 * 60_000;
+
 /** Which alerts are worth interrupting someone with. */
 const TOAST_TONE: Partial<Record<NotificationKind, ToastTone>> = {
   TRIM: 'warning',
@@ -66,9 +77,17 @@ export function NotificationBell() {
       return;
     }
 
+    const now = Date.now();
     for (const n of [...notifications].reverse()) {
       if (seen.current.has(n.notifId)) continue;
+      // Marked seen either way: an alert gets at most one chance to interrupt.
       seen.current.add(n.notifId);
+
+      // Already read elsewhere, or old enough that it is no longer news.
+      if (n.read) continue;
+      const age = now - Date.parse(n.ts);
+      if (!Number.isFinite(age) || age > TOAST_MAX_AGE_MS) continue;
+
       const tone = TOAST_TONE[n.kind];
       if (tone) push(n.message, tone);
     }

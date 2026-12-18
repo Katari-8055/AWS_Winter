@@ -59,4 +59,23 @@ describe('ErrorText', () => {
     // A 409 is a definitive answer: retrying it would be a lie.
     expect(screen.queryByRole('button', { name: /Try again/i })).not.toBeInTheDocument();
   });
+
+  it('offers no retry for any 4xx, because the same request cannot succeed', () => {
+    // The two a judge actually hit: an admin on a volunteer-only route, and a
+    // request the server could not read an org from.
+    for (const err of [
+      new ApiError('This account cannot do that.', 403, 'FORBIDDEN'),
+      new ApiError('centreId is required for this account.', 400, 'INVALID_INPUT'),
+      new ApiError('No such request.', 404, 'REQUEST_NOT_FOUND'),
+    ]) {
+      const { unmount } = render(<ErrorText error={err} onRetry={() => {}} />);
+      expect(screen.queryByRole('button', { name: /Try again/i })).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('offers a retry when the server was never reached', () => {
+    render(<ErrorText error={new ApiError('Could not reach the API.')} onRetry={() => {}} />);
+    expect(screen.getByRole('button', { name: /Try again/i })).toBeInTheDocument();
+  });
 });

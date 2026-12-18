@@ -191,6 +191,8 @@
   "requests": {
     "title": "Our requests",
     "subtitle": "What this shelter has asked for, and how much has arrived.",
+    "allTitle": "Every shelter's requests",
+    "allSubtitle": "What every shelter has asked for, and how much of it has arrived.",
     "loading": "Loading your requests",
     "emptyTitle": "No requests yet",
     "emptyBody": "Ask for what the shelter needs and it will appear here with its coverage.",

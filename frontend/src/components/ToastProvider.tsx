@@ -29,6 +29,18 @@ export interface Toast {
 
 const TOAST_MS = 7_000;
 
+/**
+ * How many may share the screen.
+ *
+ * The alert sweep writes one notification per unanswered request, and polling
+ * is suspended while the tab is hidden, so coming back to the tab can deliver
+ * a whole backlog in a single refetch. Seven stacked cards covered the admin
+ * dashboard from the top of the viewport to past the bottom of it. Three is
+ * what fits without burying the page; the rest are still in the bell, which is
+ * the list that is meant to hold them.
+ */
+const MAX_VISIBLE = 3;
+
 const TONE: Record<ToastTone, { icon: typeof Info; className: string }> = {
   info: { icon: Info, className: 'border-line bg-surface text-ink' },
   success: { icon: CheckCircle2, className: 'border-accent-green/35 bg-surface text-ink' },
@@ -61,7 +73,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (message: string, tone: ToastTone = 'info') => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setToasts((current) => [...current, { id, message, tone }]);
+      let queued = false;
+
+      setToasts((current) => {
+        /*
+         * The same sentence twice is noise, not news. Two sweeps can alert the
+         * same request - a demo reset clears shortageAlertedAt - and the stack
+         * then showed the identical line twice, which reads like a bug in the
+         * numbers rather than a repeat of the alert.
+         */
+        if (current.some((t) => t.message === message)) return current;
+        queued = true;
+        // Newest wins: a backlog must not push the thing that just happened
+        // off the screen.
+        return [...current, { id, message, tone }].slice(-MAX_VISIBLE);
+      });
+
+      if (!queued) return;
       timers.current.push(
         setTimeout(() => {
           dismiss(id);
@@ -83,7 +111,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-label={t('toast.region')}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4 sm:items-end"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex max-h-[100dvh] flex-col items-center gap-2 overflow-hidden p-4 sm:items-end"
       >
         {toasts.map((toast) => {
           const { icon: Icon, className } = TONE[toast.tone];

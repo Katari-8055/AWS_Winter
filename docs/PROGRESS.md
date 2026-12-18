@@ -1195,3 +1195,110 @@ timed out before was contending for the shared DynamoDB Local container, not bro
   a real browser.
 - `ShortagesTable` still scrolls sideways at 390px rather than becoming a card
   list.
+
+---
+
+## Phase 7.5d - the admin's dead ends and the toast flood
+
+Three defects a judge would hit in the first minute on the admin dashboard,
+all reported from screenshots and all confirmed against the running local
+stack before a line was changed.
+
+### What was wrong
+
+**The admin nav offered screens the API refuses.** Probed as `admin-demo`
+against the live backend:
+
+| endpoint              | admin |
+| --------------------- | ----- |
+| `GET /tasks`          | 403   |
+| `GET /centre/stock`   | 400   |
+| `GET /centre/ledger`  | 400   |
+| `POST /requests`      | 403   |
+| `GET /requests`       | 200   |
+| `GET /claims`         | 200   |
+
+`RequireRole` let an admin through every guard ("Admin always passes"), so the
+screen rendered and the API then refused the call behind it. The Task board and
+Stock items in the admin rail, and the matching tiles on the Overview, each led
+straight to a red box.
+
+**The Try again button could never work.** `ErrorText` suppressed the retry only
+for a 409. A 403 or a 400 is just as definitive - the identical request cannot
+succeed - so the admin was left pressing a button that replayed the same refusal
+forever.
+
+**The toast stack buried the page.** Seven shortage alerts, written by
+`checkShortages` between 16:15 and 18:00 the previous evening, all toasted at
+once and overflowed the viewport top and bottom. Three separate causes:
+polling is suspended while the tab is hidden, so one refetch delivers the whole
+backlog; nothing checked a notification's age or its `read` flag, so sixteen-
+hour-old alerts interrupted as if they had just happened; and the stack had no
+cap, so N alerts meant N cards on screen. The visible duplicates were real rows
+- a demo reset clears `shortageAlertedAt`, so a later sweep alerts the same
+request a second time.
+
+### What was built
+
+- `AppShell` - the admin rail is now Overview, Requests, Proof Lab. Task board
+  and Stock are gone.
+- `guards.tsx` - `RequireRole` no longer waves an admin past every route. Each
+  route names every role it admits. An admin who types `/volunteer` or
+  `/centre` is redirected to the Overview instead of into a refusal.
+- `App.tsx` - `/shelter` and `/shelter/requests/:id` name `['shelter', 'admin']`,
+  which is what the API already allows. `/shelter/new` stays shelter-only.
+- `ShelterRequestsPage` - the "Ask for items" button and the empty-state action
+  appear only for a shelter, and an admin gets "Every shelter's requests" as the
+  heading, which is what `scope: 'all'` actually returns.
+- `AdminPage` - the Task board and Stock quick-action tiles are gone.
+- `ErrorText` - the retry button now uses the same `isRetryableError` test the
+  query client applies to its own retries: network faults and 5xx only.
+- `ToastProvider` - at most three on screen, newest kept, identical messages
+  never stacked, and the container capped at `max-h-[100dvh]`.
+- `NotificationBell` - a notification is toasted only if it is unread and less
+  than two minutes old. Everything else goes to the bell's list, which is the
+  thing meant to hold history.
+
+### Decisions
+
+- **Removed rather than widened.** `GET /tasks` could have been opened to admin
+  for a read-only board, but an admin cannot claim (`POST /claims` is
+  volunteer-only, and must stay that way - it is the guarantee the pitch rests
+  on), so the board would have been a screen of buttons that 403. The same for
+  stock: an admin has no org, and inventing a centre picker would have added a
+  write surface nobody asked for. Taking the dead items out is the smaller and
+  more honest change.
+- **No backend file was touched.** Every role rule the API enforces was already
+  correct; the frontend was the thing claiming more than it could do.
+- **Two minutes for the toast window.** Long enough that an alert arriving while
+  someone reads another page still interrupts, short enough that a backlog from
+  a tab left open overnight does not.
+
+### Verification
+
+| Check                     | Result                                                 |
+| ------------------------- | ------------------------------------------------------ |
+| `npm run verify`          | **exit 0** - 416 backend tests, 87 frontend tests       |
+| `npm run typecheck`       | clean (backend, frontend, scripts)                      |
+| `npm run lint`            | clean                                                   |
+| `npx playwright test`     | **6 passed (1.8 min)**                                  |
+| Live API as `admin-demo`  | every endpoint the admin UI now calls answers 200       |
+
+New tests: `ToastProvider.test.tsx` (cap at three, no duplicate messages),
+`guards.test.tsx` (an admin is redirected off volunteer-only and centre-only
+routes, and still admitted where the route names admin), and two more cases in
+`ErrorText.test.tsx` (no retry on 403/400/404, retry when the server was never
+reached).
+
+### Known issues
+
+- `dash.tiles.taskBoard` and `dash.tiles.stock` are now unused strings in both
+  locale files. Left in place and symmetric, so the i18n key-parity test still
+  passes; they cost nothing and the screens they describe still exist for the
+  roles that own them.
+- The 2-minute toast window is wall-clock against the notification's `ts`. A
+  machine with a badly wrong clock would toast nothing. Acceptable: the bell
+  still lists everything.
+- `prettier --check` still warns on five files that predate this work
+  (`AGENTS.md`, `docs/DATA_MODEL.md`, `docs/PROGRESS.md`, `eslint.config.js`,
+  `frontend/index.html`). Not touched here; `npm run verify` does not run it.

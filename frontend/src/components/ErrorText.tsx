@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { ApiError } from '../api/client.js';
+import { isRetryableError } from '../api/queryClient.js';
 import i18n from '../i18n/index.js';
 
 /**
@@ -29,7 +30,14 @@ export function errorMessageOf(error: unknown): string {
 
 /**
  * Clear error text (AGENTS.md UX rules), with a retry when retrying could
- * actually help. A 409 is a definitive answer, so it never offers one.
+ * actually help.
+ *
+ * "Could actually help" is the same test the query client applies before it
+ * retries on its own (isRetryableError): a network fault or a 5xx is worth
+ * another go, every 4xx is a definitive answer. Sending the identical request
+ * again cannot turn a 403 into a 200 - an admin on the volunteer task board
+ * sat in front of a Try again button that was never going to do anything, and
+ * a button that cannot work is worse than no button at all.
  */
 export function ErrorText({
   error,
@@ -41,7 +49,7 @@ export function ErrorText({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const retryable = !(error instanceof ApiError && error.isConflict);
+  const retryable = isRetryableError(error);
 
   return (
     <div

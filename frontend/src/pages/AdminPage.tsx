@@ -18,8 +18,6 @@ import {
   Activity,
   AlertTriangle,
   BadgeCheck,
-  Boxes,
-  ClipboardList,
   FlaskConical,
   Inbox,
   LineChart as LineChartIcon,
@@ -408,28 +406,21 @@ export default function AdminPage() {
       {/* ---------------------------------------------------- quick actions */}
       <section className="space-y-4">
         <h2 className="text-base font-bold text-ink">{t('dash.quickActions')}</h2>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {/*
+          Only the screens this account can open. The task board and the stock
+          page were tiles here too, and both led an admin straight to a refusal
+          from the API - GET /tasks is volunteer-only, GET /centre/stock needs
+          an org an admin does not have. A tile that cannot be followed is a
+          broken promise on the first screen a judge sees.
+        */}
+        <div className="grid gap-4 sm:grid-cols-2">
           {[
-            {
-              to: '/volunteer',
-              icon: ClipboardList,
-              tone: 'blue' as const,
-              title: t('nav.taskBoard'),
-              description: t('dash.tiles.taskBoard'),
-            },
             {
               to: '/shelter',
               icon: Inbox,
               tone: 'purple' as const,
               title: t('nav.requests'),
               description: t('dash.tiles.requests'),
-            },
-            {
-              to: '/centre',
-              icon: Boxes,
-              tone: 'green' as const,
-              title: t('nav.stock'),
-              description: t('dash.tiles.stock'),
             },
             {
               to: '/proof-lab',

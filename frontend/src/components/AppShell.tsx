@@ -41,11 +41,18 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/centre/claims', labelKey: 'nav.pickups', icon: PackageCheck },
     { to: '/centre/ledger', labelKey: 'nav.ledger', icon: ScrollText },
   ],
+  /*
+   * Only what an admin account can actually carry out.
+   *
+   * The task board and the stock screens used to be listed here, but the API
+   * refuses both to an admin - GET /tasks is volunteer-only, and
+   * GET /centre/stock has no org to read for an account that belongs to none.
+   * A nav item that can only ever end in a red box is worse than no nav item,
+   * so they are gone. Requests stays: an admin genuinely sees every shelter's.
+   */
   admin: [
     { to: '/admin', labelKey: 'nav.overview', icon: LayoutDashboard },
-    { to: '/volunteer', labelKey: 'nav.taskBoard', icon: ClipboardList },
     { to: '/shelter', labelKey: 'nav.requests', icon: Inbox },
-    { to: '/centre', labelKey: 'nav.stock', icon: Boxes },
     { to: '/proof-lab', labelKey: 'nav.proofLab', icon: FlaskConical },
   ],
 };

@@ -34,12 +34,19 @@ export function RequireAuth({ children }: { children: ReactNode }) {
  * Sends a signed-in user of the wrong role to their own home rather than
  * showing a dead end. A judge clicking /centre as a volunteer lands somewhere
  * useful instead of on an error.
+ *
+ * An admin used to pass every one of these unconditionally, which read as
+ * generous and behaved as a trap: the screen rendered, then the API refused
+ * the call behind it (GET /tasks is volunteer-only, GET /centre/stock needs an
+ * org the account does not have) and the judge was left on a red box with a
+ * Try again button that could never succeed. Each route now names every role
+ * it admits, admin included where the API really does allow it.
  */
 export function RequireRole({
   role,
   children,
 }: {
-  /** One role, or any of several. Admin always passes. */
+  /** One role, or any of several. Every role that may enter is listed. */
   role: Role | readonly Role[];
   children: ReactNode;
 }) {
@@ -50,7 +57,7 @@ export function RequireRole({
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
 
   const allowed = Array.isArray(role) ? role : [role as Role];
-  if (!allowed.includes(session.role) && session.role !== 'admin') {
+  if (!allowed.includes(session.role)) {
     return <Navigate to={HOME_FOR[session.role]} replace />;
   }
   return <>{children}</>;

@@ -53,10 +53,15 @@ export default function App() {
           }
         />
 
+        {/*
+          An admin reads every shelter's requests here: GET /requests answers an
+          admin with `scope: 'all'`. Raising one is still shelter-only, because
+          a request belongs to a shelter and an admin account has no org.
+        */}
         <Route
           path="/shelter"
           element={
-            <RequireRole role="shelter">
+            <RequireRole role={['shelter', 'admin']}>
               <ShelterRequestsPage />
             </RequireRole>
           }
@@ -72,7 +77,7 @@ export default function App() {
         <Route
           path="/shelter/requests/:id"
           element={
-            <RequireRole role="shelter">
+            <RequireRole role={['shelter', 'admin']}>
               <ShelterRequestDetailPage />
             </RequireRole>
           }

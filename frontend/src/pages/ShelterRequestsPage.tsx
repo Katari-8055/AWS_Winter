@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, ClipboardList, Package, Plus, Users } from 'lucide-react';
 import type { RequestStatus } from '../api/types.js';
 import { useRequests } from '../hooks/useApi.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { Button } from '../components/Button.jsx';
 import { CoverageBar } from '../components/CoverageBar.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
@@ -37,19 +38,27 @@ export default function ShelterRequestsPage() {
   const catalog = useCatalogNames();
   const query = useRequests();
   const requests = query.data?.requests ?? [];
+  /*
+   * An admin reads this screen too, and sees every shelter's requests. Raising
+   * one is shelter-only: POST /requests needs an org, and an admin account has
+   * none, so offering the button to an admin would be offering a 403.
+   */
+  const canRaise = useAuth().session?.role === 'shelter';
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={t('requests.title')}
-        lead={t('requests.listSubtitle')}
+        title={canRaise ? t('requests.title') : t('requests.allTitle')}
+        lead={canRaise ? t('requests.listSubtitle') : t('requests.allSubtitle')}
         action={
-          <Link to="/shelter/new">
-            <Button>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t('nav.askForItems')}
-            </Button>
-          </Link>
+          canRaise ? (
+            <Link to="/shelter/new">
+              <Button>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                {t('nav.askForItems')}
+              </Button>
+            </Link>
+          ) : undefined
         }
       />
 
@@ -61,13 +70,17 @@ export default function ShelterRequestsPage() {
           <EmptyState
             icon={ClipboardList}
             title={t('requests.emptyTitle')}
-            action={
-              <Link to="/shelter/new">
-                <Button>{t('nav.askForItems')}</Button>
-              </Link>
-            }
+            {...(canRaise
+              ? {
+                  action: (
+                    <Link to="/shelter/new">
+                      <Button>{t('nav.askForItems')}</Button>
+                    </Link>
+                  ),
+                }
+              : {})}
           >
-            {t('requests.emptyAction')}
+            {canRaise ? t('requests.emptyAction') : t('requests.emptyBody')}
           </EmptyState>
         }
       >
