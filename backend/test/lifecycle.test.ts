@@ -167,9 +167,16 @@ describe('PATCH /claims/:id/status', () => {
     expect(await stockOf()).toMatchObject({ available: 40, reserved: 0 });
 
     // --- CONFIRMED by the shelter: confirmedQty and the KPI move with the claim.
+    clock.advanceMinutes(5);
     const confirmed = await advance(claimId, 'CONFIRMED', SHELTER);
     expect(confirmed.statusCode).toBe(200);
-    expect(confirmed.json().claim.status).toBe('CONFIRMED');
+    expect(confirmed.json().claim).toMatchObject({
+      status: 'CONFIRMED',
+      deliveredAt: '2026-12-16T12:30:00.000Z',
+      confirmedAt: '2026-12-16T12:35:00.000Z',
+    });
+    // Stored, not only echoed: the admin's delivery history reads it back.
+    expect((await claimOf(claimId)).confirmedAt).toBe('2026-12-16T12:35:00.000Z');
 
     const request = rowToRequest(await db.get(k.requestKey(REQ)));
     expect(request.confirmedQty).toBe(20);

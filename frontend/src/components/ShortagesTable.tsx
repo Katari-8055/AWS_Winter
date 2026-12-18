@@ -12,6 +12,7 @@ import { OrgName } from './VerifiedBadge.jsx';
 import { EmptyState } from './EmptyState.jsx';
 import type { ShelterRequest } from '../api/types.js';
 import type { OrgIndex } from '../lib/orgs.js';
+import { useCatalogNames } from '../hooks/useCatalogNames.js';
 
 const RANK: Record<ShelterRequest['urgency'], number> = {
   CRITICAL: 0,
@@ -29,11 +30,16 @@ export function shortagesFrom(requests: readonly ShelterRequest[]): ShelterReque
 export function ShortagesTable({
   requests,
   orgs,
+  limit,
 }: {
   requests: readonly ShelterRequest[];
   orgs: OrgIndex;
+  /** Show only the worst few; the full list lives on the Requests page. */
+  limit?: number;
 }) {
-  const rows = shortagesFrom(requests);
+  const catalog = useCatalogNames();
+  const all = shortagesFrom(requests);
+  const rows = limit === undefined ? all : all.slice(0, limit);
 
   if (rows.length === 0) {
     return (
@@ -78,7 +84,7 @@ export function ShortagesTable({
                   verified={orgs.isVerified(r.shelterId)}
                 />
               </td>
-              <td className="px-3 py-2 text-ink-soft">{r.itemId}</td>
+              <td className="px-3 py-2 text-ink-soft">{catalog.name(r.itemId)}</td>
               <td className="px-3 py-2 text-right font-bold tabular-nums text-ink">
                 {r.remaining} of {r.qtyNeeded}
               </td>

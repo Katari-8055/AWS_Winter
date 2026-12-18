@@ -310,6 +310,62 @@ export interface WeatherOverrideResponse {
 }
 
 /** POST /admin/reset-demo */
+/* ------------------------------------------- admin read views ---- */
+
+/** GET /admin/stock: one item's figures, at a centre or across all of them. */
+export interface ItemStock {
+  itemId: string;
+  available: number;
+  reserved: number;
+}
+
+export interface CentreStock {
+  centreId: string;
+  name: string;
+  area: string;
+  verified: boolean;
+  items: ItemStock[];
+  available: number;
+  reserved: number;
+}
+
+/** Proof Lab stock is excluded by the server. */
+export interface AdminStockResponse {
+  centres: CentreStock[];
+  byItem: ItemStock[];
+  available: number;
+  reserved: number;
+  sampleData: true;
+}
+
+/** GET /admin/deliveries: one claim, joined to its centre, shelter and volunteer. */
+export interface DeliveryRow {
+  claimId: string;
+  requestId: string;
+  itemId: string;
+  /** For a TRIMMED claim, the quantity that was handed back. */
+  qty: number;
+  status: ClaimStatus;
+  urgency: Urgency;
+  centreId: string;
+  centreName: string;
+  shelterId: string;
+  shelterName: string;
+  volunteerId: string;
+  volunteerName: string;
+  claimedAt: string;
+  deliveredAt?: string;
+  /** Absent on claims confirmed before the server began recording it. */
+  confirmedAt?: string;
+  hasProof: boolean;
+}
+
+/** Newest movement first. Proof Lab claims are excluded by the server. */
+export interface AdminDeliveriesResponse {
+  deliveries: DeliveryRow[];
+  sampleData: true;
+}
+
 export interface ResetDemoResponse {
   reset: boolean;
   rows: number;

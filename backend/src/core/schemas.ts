@@ -161,6 +161,7 @@ export const claimSchema = z.object({
   expiresAt: isoSchema,
   proofKey: z.string().max(400).optional(),
   deliveredAt: isoSchema.optional(),
+  confirmedAt: isoSchema.optional(),
   lab: z.boolean().optional(),
 });
 

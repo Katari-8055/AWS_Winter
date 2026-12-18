@@ -247,7 +247,7 @@ function opsFor(
         {
           kind: 'update',
           key: k.claimKey(claim.claimId),
-          mutation: { set: { status: 'CONFIRMED' } },
+          mutation: { set: { status: 'CONFIRMED', confirmedAt: ts } },
           condition: { op: 'eq', path: 'status', value: 'DELIVERED' },
         },
         {
@@ -392,6 +392,7 @@ export async function advanceClaim(
     ...claim,
     status: input.to,
     ...(proofKey ? { proofKey, deliveredAt: ts } : {}),
+    ...(input.to === 'CONFIRMED' ? { confirmedAt: ts } : {}),
   };
   const updatedRequest: Request =
     input.to === 'CONFIRMED'

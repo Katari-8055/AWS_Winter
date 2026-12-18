@@ -127,6 +127,8 @@ export interface Claim {
   expiresAt: string;
   proofKey?: string;
   deliveredAt?: string;
+  /** Set when the shelter confirms receipt. Absent on claims confirmed before it existed. */
+  confirmedAt?: string;
   lab?: boolean;
 }
 

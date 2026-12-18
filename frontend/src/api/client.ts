@@ -11,6 +11,8 @@
 
 import type {
   ActivityResponse,
+  AdminDeliveriesResponse,
+  AdminStockResponse,
   CatalogResponse,
   AdvanceClaimResponse,
   ClaimStatus,
@@ -397,6 +399,14 @@ export function getLabState(options: RequestOptions = {}): Promise<LabStateRespo
 }
 
 /* ------------------------------------------------------------- admin ---- */
+
+export function getAdminStock(options: RequestOptions = {}): Promise<AdminStockResponse> {
+  return apiRequest<AdminStockResponse>('/admin/stock', options);
+}
+
+export function getAdminDeliveries(options: RequestOptions = {}): Promise<AdminDeliveriesResponse> {
+  return apiRequest<AdminDeliveriesResponse>('/admin/deliveries', options);
+}
 
 export function resetDemo(options: RequestOptions = {}): Promise<ResetDemoResponse> {
   return apiRequest<ResetDemoResponse>('/admin/reset-demo', { ...options, method: 'POST' });

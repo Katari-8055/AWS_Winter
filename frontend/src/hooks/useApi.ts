@@ -19,6 +19,8 @@ import * as api from '../api/client.js';
 import { ApiError } from '../api/client.js';
 import type {
   ActivityResponse,
+  AdminDeliveriesResponse,
+  AdminStockResponse,
   CatalogResponse,
   ClaimStatus,
   ClaimsResponse,
@@ -51,6 +53,8 @@ export const qk = {
   orgs: () => ['orgs'] as const,
   catalog: () => ['catalog'] as const,
   proof: (claimId: string) => ['proof', claimId] as const,
+  adminStock: () => ['stock', 'admin-all'] as const,
+  adminDeliveries: () => ['claims', 'admin-deliveries'] as const,
 };
 
 /** Signs the user out when the API stops accepting their token. */
@@ -176,6 +180,41 @@ export function useActivity(limit = 20): UseQueryResult<ActivityResponse> {
   const query = useQuery({
     queryKey: qk.activity(),
     queryFn: () => api.getActivity({ limit }, { token }),
+    enabled: Boolean(token),
+    ...polling,
+  });
+
+  useSignOutOn401(query.error);
+  return query;
+}
+
+/**
+ * Every centre's stock and the network total (admin only). The key sits under
+ * ['stock'] so a write that invalidates stock refreshes this page too.
+ */
+export function useAdminStock(): UseQueryResult<AdminStockResponse> {
+  const token = useAuth().session?.token;
+  const polling = usePollingOptions(Boolean(token));
+
+  const query = useQuery({
+    queryKey: qk.adminStock(),
+    queryFn: () => api.getAdminStock({ token }),
+    enabled: Boolean(token),
+    ...polling,
+  });
+
+  useSignOutOn401(query.error);
+  return query;
+}
+
+/** Every delivery with its from, to, who and when (admin only). */
+export function useAdminDeliveries(): UseQueryResult<AdminDeliveriesResponse> {
+  const token = useAuth().session?.token;
+  const polling = usePollingOptions(Boolean(token));
+
+  const query = useQuery({
+    queryKey: qk.adminDeliveries(),
+    queryFn: () => api.getAdminDeliveries({ token }),
     enabled: Boolean(token),
     ...polling,
   });

@@ -1302,3 +1302,70 @@ reached).
 - `prettier --check` still warns on five files that predate this work
   (`AGENTS.md`, `docs/DATA_MODEL.md`, `docs/PROGRESS.md`, `eslint.config.js`,
   `frontend/index.html`). Not touched here; `npm run verify` does not run it.
+
+## Phase 7.6 - admin: network stock, delivery history, one topic per page
+
+### What was built
+
+- **`GET /admin/stock`** (admin only): every real centre's stock per item
+  (available, reserved), each centre's total, the per-item total across all
+  centres, and the network total. Computed on read from the existing stock rows
+  (`core/admin-views.ts`); Proof Lab stock is excluded.
+- **`GET /admin/deliveries`** (admin only): every claim as a delivery row - item,
+  qty, urgency, centre -> shelter (names), volunteer name, status, claimed /
+  delivered / confirmed timestamps, whether a proof photo exists. Newest
+  movement first; Proof Lab claims excluded.
+- **`confirmedAt` is now stored** on a claim when the shelter confirms, in the
+  same transaction as the status change. Before this, the frontend type and the
+  old admin chart read a field the backend never wrote, so "Confirmed" was always
+  zero.
+- **Admin is split into pages**, one topic each:
+  - Overview `/admin` - KPIs, map + live activity, worst five shortages with a
+    link to all requests.
+  - Stock `/admin/stock` - four totals, an all-centres-by-item table, one card
+    per centre with a totals row.
+  - Deliveries `/admin/deliveries` - status filter with counts (All, In
+    progress, Awaiting confirmation, Confirmed, Expired or cancelled), searchable
+    table with date and time per step, proof photo expandable inline.
+  - Requests `/shelter` - unchanged.
+  - Organisations `/admin/organisations` - verify toggle, centre/shelter counts.
+  - Demo tools `/admin/tools` - weather override and reset demo, moved off the
+    overview so nobody resets by accident while reading figures.
+- **Removed from the admin overview**: the hourly chart, the "tonight at a
+  glance" status box (repeated the KPIs), the quick-action tiles (repeated the
+  sidebar) and the bottom banner. `LineChart`, `QuickActionTile`, `WinterBanner`
+  and `HeroStatus` had no other users and were deleted, with their strings.
+- Shortages table now shows catalogue item names instead of ids.
+- Mobile bottom bar scrolls sideways when a role has more than four sections.
+
+### Decisions
+
+- **Two read endpoints rather than reusing `GET /centre/stock` N times.** One
+  request per page, one place that applies the lab filter.
+- **A TRIMMED row shows the returned quantity** (`trimmedQty`), because its live
+  `qty` is 0 and "0 x Blanket" tells an admin nothing.
+- **Old confirmed claims show "Not recorded"**, not "Not yet" and not a guessed
+  time: they were confirmed before `confirmedAt` existed.
+- Fixed in passing: the reset toast passed `count` to a string whose placeholder
+  is `{{rows}}`, so the row count rendered blank.
+
+### Known issues
+
+- `GET /admin/deliveries` fans out one query per request (as `GET /claims` does
+  for an admin). Fine at demo scale; a real network wants an all-claims index.
+- `lib/trend.ts` and its test are now unused (the chart is gone). Kept, since
+  deleting a passing test was not part of the approved plan.
+- Centre, shelter and volunteer screens were not redesigned in this phase.
+
+### Verification
+
+| Check            | Result                                                  |
+| ---------------- | ------------------------------------------------------- |
+| `npm run verify` | **exit 0** - 421 backend tests, 87 frontend tests        |
+| Playwright e2e   | not run in this phase                                    |
+| Browser check    | not done; the new pages have not been opened in a browser |
+
+New tests: `admin-views.test.ts` (stock totals match the seed and follow a
+claim; a confirmed delivery carries names and all three timestamps; newest
+first; Proof Lab excluded), both new routes added to the admin authz table, and
+the lifecycle happy path now asserts `confirmedAt` is stored.

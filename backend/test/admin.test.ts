@@ -25,6 +25,8 @@ const ADMIN_ROUTES: ReadonlyArray<{
   payload?: unknown;
 }> = [
   { method: 'GET', url: '/admin/jobs' },
+  { method: 'GET', url: '/admin/stock' },
+  { method: 'GET', url: '/admin/deliveries' },
   { method: 'POST', url: '/admin/jobs/expireClaims/run' },
   { method: 'POST', url: '/admin/jobs/updateWeather/run' },
   { method: 'POST', url: '/admin/jobs/checkShortages/run' },

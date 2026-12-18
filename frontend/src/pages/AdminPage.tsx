@@ -1,70 +1,51 @@
 /**
- * The admin dashboard: the whole picture on one screen.
+ * The admin overview: the state of the network at a glance.
  *
- * Desktop-first. A greeting with tonight's status, the four KPI figures, the
- * hourly shape of claims and confirmations, the map of who is where, the live
- * feed, what is still short, and the controls a presenter needs.
+ * Desktop-first. The four KPI figures, the map of who is where, the live
+ * feed, and the worst five shortages. Everything else has its own page:
+ * Stock, Deliveries, Requests, Organisations and Demo tools.
  *
- * Every figure on this page came back from the API. Nothing is estimated,
- * back-filled or illustrated: a quiet hour is a zero and an empty block says
- * so. Proof Lab rows (lab=true) are kept out of every figure, pin and table
- * here (AGENTS.md rule 13) - an admin sees them in the Proof Lab, where they
- * belong.
+ * Every figure on this page came back from the API. Nothing is estimated or
+ * back-filled. Proof Lab rows (lab=true) are kept out of every figure, pin and
+ * table here (AGENTS.md rule 13).
  */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Activity,
   AlertTriangle,
-  BadgeCheck,
+  ArrowRight,
   FlaskConical,
-  Inbox,
-  LineChart as LineChartIcon,
   Map as MapIcon,
-  RotateCcw,
   ShieldCheck,
   Snowflake,
-  TrendingUp,
   Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import {
-  useActivity,
-  useClaims,
-  useOrgs,
-  useRequests,
-  useResetDemo,
-  useStats,
-} from '../hooks/useApi.js';
+import type { ClaimStatus } from '../api/types.js';
+import { useActivity, useClaims, useOrgs, useRequests, useStats } from '../hooks/useApi.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
-import { ErrorText } from '../components/ErrorText.jsx';
 import { Skeleton, SkeletonRows, SkeletonStats } from '../components/Skeleton.jsx';
 import { Button } from '../components/Button.jsx';
-import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { OrgMap } from '../components/OrgMap.jsx';
 import { ShortagesTable } from '../components/ShortagesTable.jsx';
-import { VerifyOrgsList } from '../components/VerifyOrgsList.jsx';
-import { WeatherControl } from '../components/WeatherControl.jsx';
-import { useToast } from '../components/ToastProvider.jsx';
-import { HeroBanner, HeroStatus } from '../components/HeroBanner.jsx';
-import { WinterBanner } from '../components/WinterBanner.jsx';
+import { HeroBanner } from '../components/HeroBanner.jsx';
 import { ActivityTimeline } from '../components/ActivityTimeline.jsx';
-import { QuickActionTile } from '../components/QuickActionTile.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
 import { DataBlock } from '../components/ui/DataBlock.jsx';
 import { IconBadge } from '../components/ui/IconBadge.jsx';
-import { LineChart } from '../components/ui/LineChart.jsx';
 import { Reveal } from '../components/ui/Reveal.jsx';
 import { StatCard } from '../components/ui/StatCard.jsx';
 import { matches, useSearchable } from '../components/SearchProvider.jsx';
 import { indexOrgs } from '../lib/orgs.js';
-import { hourlyClaimActivity, isFlat } from '../lib/trend.js';
-import type { ClaimStatus } from '../api/types.js';
 
 /** Claims drawn on the map: promised, not yet handed over. */
 const IN_MOTION: ClaimStatus[] = ['CLAIMED', 'PICKED_UP', 'IN_TRANSIT'];
+
+/** How many shortages the overview shows; the rest are on the Requests page. */
+const SHORTAGE_PREVIEW = 5;
 
 /** Which greeting the clock calls for. */
 function greetingKeyOf(hour: number): string {
@@ -79,21 +60,13 @@ export default function AdminPage() {
   const orgsQuery = useOrgs();
   const requests = useRequests();
   const claims = useClaims();
-  const resetDemo = useResetDemo();
-  const { push } = useToast();
   const { session } = useAuth();
 
-  const [confirmingReset, setConfirmingReset] = useState(false);
   const { t } = useTranslation();
   const term = useSearchable(t('dash.searchPlaceholder'));
 
   const orgs = useMemo(() => orgsQuery.data?.orgs ?? [], [orgsQuery.data]);
   const orgIndex = useMemo(() => indexOrgs(orgs), [orgs]);
-
-  const areas = useMemo(
-    () => [...new Set(orgs.filter((o) => o.lab !== true).map((o) => o.area))].sort(),
-    [orgs],
-  );
 
   const shelterOfRequest = useMemo(() => {
     const map = new Map(
@@ -106,19 +79,6 @@ export default function AdminPage() {
     () => (claims.data?.claims ?? []).filter((c) => IN_MOTION.includes(c.status) && c.lab !== true),
     [claims.data],
   );
-
-  /*
-   * The chart. Bucketed from the claim timestamps the API already sends; see
-   * lib/trend.ts. `now` is read once per render rather than per bucket so the
-   * window cannot shift mid-calculation.
-   */
-  const buckets = useMemo(
-    () => hourlyClaimActivity(claims.data?.claims ?? [], { now: Date.now(), hours: 12 }),
-    [claims.data],
-  );
-
-  const hourLabel = (ms: number) =>
-    new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
   /* Search filters rows already on the page; it calls no endpoint. */
   const shortageRows = useMemo(
@@ -141,51 +101,20 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------------------ hero */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <Reveal className="min-w-0">
-          <HeroBanner
-            greeting={greeting}
-            line={t('admin.lead')}
-            action={
-              <Link to="/proof-lab" className="inline-flex">
-                <Button>
-                  <FlaskConical className="h-4 w-4" aria-hidden="true" />
-                  {t('dash.openProofLab')}
-                </Button>
-              </Link>
-            }
-          />
-        </Reveal>
-
-        <Reveal index={1} className="min-w-0">
-          <DataBlock state={stats} skeleton={<Skeleton className="h-full min-h-[200px] w-full" />}>
-            {stats.data ? (
-              <HeroStatus
-                title={t('dash.statusTitle')}
-                rows={[
-                  {
-                    label: t('dash.statusWeather'),
-                    value: t(`dash.weather.${stats.data.weatherMode}`),
-                  },
-                  { label: t('dash.statusInMotion'), value: String(inMotion.length) },
-                  {
-                    label: t('dash.statusCritical'),
-                    value: String(stats.data.openCritical),
-                    ...(stats.data.openCritical > 0 ? { tone: 'alert' as const } : {}),
-                  },
-                  {
-                    label: t('dash.statusUpdated'),
-                    value: new Date(stats.data.generatedAt).toLocaleTimeString(undefined, {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }),
-                  },
-                ]}
-              />
-            ) : null}
-          </DataBlock>
-        </Reveal>
-      </div>
+      <Reveal>
+        <HeroBanner
+          greeting={greeting}
+          line={t('admin.lead')}
+          action={
+            <Link to="/proof-lab" className="inline-flex">
+              <Button>
+                <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                {t('dash.openProofLab')}
+              </Button>
+            </Link>
+          }
+        />
+      </Reveal>
 
       {/* ------------------------------------------------------------ KPIs */}
       <DataBlock state={stats} skeleton={<SkeletonStats label={t('dash.loadingFigures')} />}>
@@ -235,55 +164,9 @@ export default function AdminPage() {
         ) : null}
       </DataBlock>
 
-      {/* -------------------------------------------- chart, map, timeline */}
-      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-3">
+      {/* ------------------------------------------------- map and timeline */}
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Reveal className="min-w-0">
-          <Card className="flex h-full flex-col p-5">
-            <CardHeader
-              icon={<IconBadge icon={TrendingUp} tone="blue" size="sm" />}
-              title={t('dash.trendTitle')}
-              subtitle={t('dash.trendSubtitle')}
-            />
-            <div className="mt-5 flex flex-1 flex-col justify-center">
-              <DataBlock
-                state={claims}
-                skeleton={<Skeleton className="h-44 w-full" />}
-                isEmpty={isFlat(buckets)}
-                empty={
-                  <EmptyState icon={LineChartIcon} title={t('dash.trendEmptyTitle')}>
-                    {t('dash.trendEmptyBody')}
-                  </EmptyState>
-                }
-              >
-                <LineChart
-                  xLabels={buckets.map((b) => hourLabel(b.startMs))}
-                  yUnit={t('dash.trendUnit')}
-                  summary={t('dash.trendSummary', {
-                    claimed: buckets.reduce((sum, b) => sum + b.claimed, 0),
-                    confirmed: buckets.reduce((sum, b) => sum + b.confirmed, 0),
-                  })}
-                  series={[
-                    {
-                      key: 'claimed',
-                      label: t('dash.trendClaimed'),
-                      color: 'var(--color-accent-blue)',
-                      values: buckets.map((b) => b.claimed),
-                      fill: true,
-                    },
-                    {
-                      key: 'confirmed',
-                      label: t('dash.trendConfirmed'),
-                      color: 'var(--color-accent-green)',
-                      values: buckets.map((b) => b.confirmed),
-                    },
-                  ]}
-                />
-              </DataBlock>
-            </div>
-          </Card>
-        </Reveal>
-
-        <Reveal index={1} className="min-w-0">
           <Card flush className="h-full p-5">
             <CardHeader
               icon={<IconBadge icon={MapIcon} tone="purple" size="sm" />}
@@ -298,14 +181,14 @@ export default function AdminPage() {
           </Card>
         </Reveal>
 
-        <Reveal index={2} className="min-w-0 lg:col-span-2 xl:col-span-1">
+        <Reveal index={1} className="min-w-0">
           <Card className="flex h-full flex-col p-5">
             <CardHeader
               icon={<IconBadge icon={Activity} tone="green" size="sm" />}
               title={t('admin.panelActivity')}
               subtitle={t('dash.activitySubtitle')}
             />
-            <div className="mt-5 max-h-[22rem] flex-1 overflow-y-auto pr-1">
+            <div className="mt-5 max-h-[26rem] flex-1 overflow-y-auto pr-1">
               <DataBlock
                 state={activity}
                 skeleton={<SkeletonRows rows={5} label={t('admin.loadingActivity')} />}
@@ -332,7 +215,16 @@ export default function AdminPage() {
           <CardHeader
             icon={<IconBadge icon={AlertTriangle} tone="orange" size="sm" />}
             title={t('admin.panelShortages')}
-            subtitle={t('dash.shortagesSubtitle')}
+            subtitle={t('dash.shortagesTop')}
+            action={
+              <Link
+                to="/shelter"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-blue hover:underline"
+              >
+                {t('dash.seeAllRequests')}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            }
           />
           <div className="mt-5">
             <DataBlock
@@ -345,133 +237,11 @@ export default function AdminPage() {
                 </EmptyState>
               }
             >
-              <ShortagesTable requests={shortageRows} orgs={orgIndex} />
+              <ShortagesTable requests={shortageRows} orgs={orgIndex} limit={SHORTAGE_PREVIEW} />
             </DataBlock>
           </div>
         </Card>
       </Reveal>
-
-      {/* -------------------------------------------------------- controls */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Reveal className="min-w-0">
-          <Card className="h-full p-5">
-            <CardHeader
-              icon={<IconBadge icon={BadgeCheck} tone="blue" size="sm" />}
-              title={t('admin.panelVerify')}
-              subtitle={t('dash.verifySubtitle')}
-            />
-            <div className="mt-5">
-              <DataBlock
-                state={orgsQuery}
-                skeleton={<SkeletonRows rows={4} label={t('dash.loadingOrgs')} />}
-              >
-                <VerifyOrgsList orgs={orgs} />
-              </DataBlock>
-            </div>
-          </Card>
-        </Reveal>
-
-        <Reveal index={1} className="min-w-0">
-          <Card className="h-full p-5">
-            <CardHeader
-              icon={<IconBadge icon={RotateCcw} tone="red" size="sm" />}
-              title={t('dash.controlsTitle')}
-              subtitle={t('dash.controlsSubtitle')}
-            />
-
-            <div className="mt-5 space-y-4">
-              {areas.length > 0 ? <WeatherControl areas={areas} /> : null}
-
-              <div className="rounded-control border border-accent-red/20 bg-accent-red/5 p-4">
-                <p className="text-sm font-bold text-ink">{t('dash.resetTitle')}</p>
-                <p className="mt-1 text-xs leading-relaxed text-ink-soft">{t('dash.resetBody')}</p>
-                <div className="mt-3">
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      setConfirmingReset(true);
-                    }}
-                  >
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    {t('dash.resetAction')}
-                  </Button>
-                </div>
-                {resetDemo.isError ? <ErrorText className="mt-3" error={resetDemo.error} /> : null}
-              </div>
-            </div>
-          </Card>
-        </Reveal>
-      </div>
-
-      {/* ---------------------------------------------------- quick actions */}
-      <section className="space-y-4">
-        <h2 className="text-base font-bold text-ink">{t('dash.quickActions')}</h2>
-        {/*
-          Only the screens this account can open. The task board and the stock
-          page were tiles here too, and both led an admin straight to a refusal
-          from the API - GET /tasks is volunteer-only, GET /centre/stock needs
-          an org an admin does not have. A tile that cannot be followed is a
-          broken promise on the first screen a judge sees.
-        */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          {[
-            {
-              to: '/shelter',
-              icon: Inbox,
-              tone: 'purple' as const,
-              title: t('nav.requests'),
-              description: t('dash.tiles.requests'),
-            },
-            {
-              to: '/proof-lab',
-              icon: FlaskConical,
-              tone: 'orange' as const,
-              title: t('nav.proofLab'),
-              description: t('dash.tiles.proofLab'),
-            },
-          ].map((tile, i) => (
-            <Reveal key={tile.to} index={i}>
-              <QuickActionTile
-                to={tile.to}
-                icon={tile.icon}
-                tone={tile.tone}
-                title={tile.title}
-                description={tile.description}
-              />
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      {/* ----------------------------------------------------- the banner */}
-      <Reveal>
-        <WinterBanner
-          icon={Snowflake}
-          tag={t('dash.bannerTag')}
-          title={t('dash.bannerTitle')}
-          body={t('dash.bannerBody')}
-        />
-      </Reveal>
-
-      <ConfirmDialog
-        open={confirmingReset}
-        title={t('dash.resetDialogTitle')}
-        confirmLabel={t('dash.resetDialogConfirm')}
-        busy={resetDemo.isPending}
-        onCancel={() => {
-          setConfirmingReset(false);
-        }}
-        onConfirm={() => {
-          resetDemo.mutate(undefined, {
-            onSuccess: (res) => {
-              setConfirmingReset(false);
-              push(t('dash.resetToast', { count: res.rows }), 'warning');
-            },
-          });
-        }}
-      >
-        {t('dash.resetDialogBody')}
-      </ConfirmDialog>
     </div>
   );
 }

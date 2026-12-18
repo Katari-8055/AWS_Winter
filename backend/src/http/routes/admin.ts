@@ -1,5 +1,6 @@
 /**
- * Admin surface: run a job now, force a cold snap, verify an org, reset the demo.
+ * Admin surface: network stock, delivery history, run a job now, force a cold
+ * snap, verify an org, reset the demo.
  *
  * Every route here is admin-only. The job trigger exists because a judge should
  * be able to watch an expiry happen rather than wait a minute for cron, and
@@ -18,6 +19,7 @@ import { areaWeatherToRow, orgToRow, rowToOrg } from '../../core/rows.js';
 import { coldBoostFor, reasonFor } from '../../core/jobs/index.js';
 import { idSchema } from '../../core/schemas.js';
 import { resetDemoData } from '../../core/seed.js';
+import { deliveryHistory, stockOverview } from '../../core/admin-views.js';
 
 const overrideSchema = z.object({
   area: z
@@ -43,6 +45,21 @@ export async function adminRoutes(app: FastifyInstance, deps: AppDeps): Promise<
         jobs: JOBS.map((j) => ({ name: j.name, cron: j.cron, description: j.description })),
         enabled: deps.jobsEnabled,
       }),
+  );
+
+  /** Every centre's stock and the network total. Proof Lab stock is left out. */
+  app.get(
+    '/admin/stock',
+    { preHandler: [app.authenticate, requireRole('admin')] },
+    async (_request, reply) => reply.send({ ...(await stockOverview(deps.db)), sampleData: true }),
+  );
+
+  /** Every claim as a delivery row: from, to, who, status and when. */
+  app.get(
+    '/admin/deliveries',
+    { preHandler: [app.authenticate, requireRole('admin')] },
+    async (_request, reply) =>
+      reply.send({ deliveries: await deliveryHistory(deps.db), sampleData: true }),
   );
 
   app.post<{ Params: { name: string } }>(

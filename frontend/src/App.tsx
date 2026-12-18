@@ -13,6 +13,10 @@ import CentreStockPage from './pages/CentreStockPage.jsx';
 import CentreClaimsPage from './pages/CentreClaimsPage.jsx';
 import CentreLedgerPage from './pages/CentreLedgerPage.jsx';
 import AdminPage from './pages/AdminPage.jsx';
+import AdminStockPage from './pages/AdminStockPage.jsx';
+import AdminDeliveriesPage from './pages/AdminDeliveriesPage.jsx';
+import AdminOrgsPage from './pages/AdminOrgsPage.jsx';
+import AdminToolsPage from './pages/AdminToolsPage.jsx';
 import ProofLabPage from './pages/ProofLabPage.jsx';
 import HealthPage from './pages/HealthPage.jsx';
 
@@ -116,6 +120,16 @@ export default function App() {
             </RequireRole>
           }
         />
+        {(
+          [
+            ['/admin/stock', <AdminStockPage key="stock" />],
+            ['/admin/deliveries', <AdminDeliveriesPage key="deliveries" />],
+            ['/admin/organisations', <AdminOrgsPage key="orgs" />],
+            ['/admin/tools', <AdminToolsPage key="tools" />],
+          ] as const
+        ).map(([path, page]) => (
+          <Route key={path} path={path} element={<RequireRole role="admin">{page}</RequireRole>} />
+        ))}
         {/*
           The Proof Lab is open to an admin and a volunteer: it is the demo of
           the concurrency guarantee, and a volunteer is the person the
