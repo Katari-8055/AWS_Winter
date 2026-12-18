@@ -31,7 +31,17 @@ export function Sidebar({
   const { t } = useTranslation();
 
   return (
-    <div className="flex h-full flex-col bg-gradient-to-b from-nav-from to-nav-to text-white">
+    <div className="relative isolate flex h-full flex-col overflow-hidden bg-gradient-to-b from-nav-from to-nav-to text-white">
+      {/*
+        The cabin sits BEHIND the rail, anchored to the bottom, instead of
+        taking a fixed share of its height. It used to claim 42vh, which
+        squeezed the menu into a scrolling box and left Sign out stranded in
+        the middle of the rail.
+      */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[360px] max-h-[45vh]">
+        <CabinPhoto className="h-full" />
+      </div>
+
       <div className="flex items-center gap-3 px-6 pb-2 pt-6">
         <span className="flex h-10 w-10 items-center justify-center rounded-control bg-amber/15">
           <Snowflake className="h-5 w-5 text-amber" aria-hidden="true" />
@@ -81,23 +91,17 @@ export function Sidebar({
         </ul>
       </nav>
 
-      <div className="px-4 pb-4">
+      {/* Pinned to the foot of the rail, on a dark pill so it reads over the snow. */}
+      <div className="shrink-0 px-4 pb-5 pt-3">
         <button
           type="button"
           onClick={onSignOut}
-          className="flex w-full items-center gap-3 rounded-control px-3 py-2.5 text-sm font-semibold text-white/65 transition hover:bg-white/8 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+          className="flex w-full items-center gap-3 rounded-control border border-white/15 bg-nav-to/80 px-3 py-2.5 text-sm font-semibold text-white/85 shadow-lg backdrop-blur-sm transition hover:bg-nav-to hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
         >
           <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
           {t('app.signOut')}
         </button>
       </div>
-
-      {/*
-        The cabin, dissolving into the navy above it. It is given a share of
-        the rail rather than a fixed 360px, so a short laptop screen keeps the
-        navigation reachable instead of pushing it off the bottom.
-      */}
-      <CabinPhoto className="h-[360px] max-h-[42vh] shrink-0" />
     </div>
   );
 }
