@@ -20,21 +20,45 @@ export function CoverageBar({ request }: { request: ShelterRequest }) {
   /*
    * A cancelled request still has a shortfall on paper, but no volunteer can
    * claim it. Calling that "still open" next to a Cancelled chip reads as a
-   * contradiction, so the same number is named for what it actually is.
+   * contradiction, so the same number is named for what it actually is, and
+   * its part of the track is hatched: written off, not missing.
    */
   const cancelled = Boolean(request.cancelledAt);
   const openLabel = cancelled ? t('coverage.noLongerNeeded') : t('coverage.stillOpen');
+  const percent = Math.round((confirmed / need) * 100);
 
   const pct = (n: number) => `${(n / need) * 100}%`;
 
+  /* A row of zeros says nothing; only the bands that exist get a legend entry. */
+  const legend = [
+    { key: 'received', dot: 'bg-accent-green', label: t('coverage.received'), value: confirmed },
+    { key: 'onTheWay', dot: 'bg-amber', label: t('coverage.onTheWay'), value: claimed },
+    {
+      key: 'open',
+      dot: cancelled ? 'wr-hatch bg-line' : 'bg-line',
+      label: openLabel,
+      value: open,
+    },
+  ].filter((row) => row.value > 0);
+
+  const nothingArrived = cancelled && confirmed === 0 && claimed === 0;
+
   return (
     <div>
-      <p className="text-sm font-semibold tabular-nums text-ink">
-        {t('coverage.summary', { confirmed, needed: request.qtyNeeded })}
-      </p>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-semibold tabular-nums text-ink">
+          {t('coverage.summary', { confirmed, needed: request.qtyNeeded })}
+        </p>
+        <span
+          className={`text-sm font-bold tabular-nums ${percent > 0 ? 'text-accent-green' : 'text-ink-soft'}`}
+          aria-hidden="true"
+        >
+          {percent}%
+        </span>
+      </div>
 
       <div
-        className="mt-2 flex h-3 overflow-hidden rounded-full bg-line"
+        className={`mt-2 flex h-2.5 overflow-hidden rounded-full ${cancelled ? 'wr-hatch bg-line/70' : 'bg-line'}`}
         role="meter"
         aria-valuenow={confirmed}
         aria-valuemin={0}
@@ -51,23 +75,19 @@ export function CoverageBar({ request }: { request: ShelterRequest }) {
         <div className="wr-grow bg-amber" style={{ width: pct(claimed) }} />
       </div>
 
-      <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
-        <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-accent-green" aria-hidden="true" />
-          <dt>{t('coverage.received')}</dt>
-          <dd className="font-semibold tabular-nums">{confirmed}</dd>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-amber" aria-hidden="true" />
-          <dt>{t('coverage.onTheWay')}</dt>
-          <dd className="font-semibold tabular-nums">{claimed}</dd>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-line" aria-hidden="true" />
-          <dt>{openLabel}</dt>
-          <dd className="font-semibold tabular-nums">{open}</dd>
-        </div>
-      </dl>
+      {nothingArrived ? (
+        <p className="mt-2 text-xs text-ink-soft">{t('coverage.cancelledBeforeArrival')}</p>
+      ) : (
+        <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
+          {legend.map((row) => (
+            <div key={row.key} className="flex items-center gap-1.5">
+              <span className={`h-2 w-2 rounded-full ${row.dot}`} aria-hidden="true" />
+              <dt>{row.label}</dt>
+              <dd className="font-semibold tabular-nums text-ink">{row.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }

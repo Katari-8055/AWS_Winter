@@ -267,7 +267,9 @@
     "filterEmptyBody": "બધી સક્રિય માંગણીઓ જોવા \"બધી પ્રાથમિકતાઓ\" પસંદ કરો.",
     "historyEmptyTitle": "હજી કોઈ ઇતિહાસ નથી",
     "historyEmptyBody": "બધું મળી જાય અને પુષ્ટિ થાય, અથવા રદ થાય ત્યારે માંગણીઓ અહીં આવે છે.",
-    "historyNote": "પૂરી થયેલી માંગણીઓ, નવી પહેલાં. ડિલિવરી અને પુરાવાના ફોટા જોવા એક ખોલો."
+    "historyNote": "પૂરી થયેલી માંગણીઓ, નવી પહેલાં. ડિલિવરી અને પુરાવાના ફોટા જોવા એક ખોલો.",
+    "cancelledOn": "{{when}} રદ",
+    "viewDetails": "વિગતો જુઓ"
   },
   "admin": {
     "title": "ઝાંખી",
@@ -365,7 +367,8 @@
     "stillOpen": "હજી બાકી",
     "noLongerNeeded": "હવે જરૂર નથી",
     "summary": "{{needed}}માંથી {{confirmed}} મળ્યા",
-    "aria": "{{needed}} માંથી {{confirmed}} મળ્યા, {{claimed}} રસ્તામાં, {{open}} {{openLabel}}"
+    "aria": "{{needed}} માંથી {{confirmed}} મળ્યા, {{claimed}} રસ્તામાં, {{open}} {{openLabel}}",
+    "cancelledBeforeArrival": "કંઈ પહોંચે તે પહેલાં રદ કર્યું"
   },
   "toast": {
     "region": "સૂચનાઓ",

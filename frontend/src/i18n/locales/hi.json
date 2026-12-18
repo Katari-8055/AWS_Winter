@@ -267,7 +267,9 @@
     "filterEmptyBody": "हर सक्रिय माँग देखने के लिए \"सभी प्राथमिकताएँ\" चुनें।",
     "historyEmptyTitle": "अभी कोई इतिहास नहीं",
     "historyEmptyBody": "सब कुछ मिल जाने और पुष्टि होने पर, या रद्द होने पर, माँगें यहाँ आ जाती हैं।",
-    "historyNote": "पूरी हुई माँगें, नई सबसे पहले। डिलीवरी और प्रमाण फ़ोटो देखने के लिए किसी को खोलें।"
+    "historyNote": "पूरी हुई माँगें, नई सबसे पहले। डिलीवरी और प्रमाण फ़ोटो देखने के लिए किसी को खोलें।",
+    "cancelledOn": "{{when}} को रद्द",
+    "viewDetails": "विवरण देखें"
   },
   "admin": {
     "title": "अवलोकन",
@@ -365,7 +367,8 @@
     "stillOpen": "अब भी चाहिए",
     "noLongerNeeded": "अब ज़रूरत नहीं",
     "summary": "{{needed}} में से {{confirmed}} मिले",
-    "aria": "{{needed}} में से {{confirmed}} मिल चुके, {{claimed}} रास्ते में, {{open}} {{openLabel}}"
+    "aria": "{{needed}} में से {{confirmed}} मिल चुके, {{claimed}} रास्ते में, {{open}} {{openLabel}}",
+    "cancelledBeforeArrival": "कुछ भी पहुँचने से पहले रद्द कर दिया गया"
   },
   "toast": {
     "region": "सूचनाएँ",

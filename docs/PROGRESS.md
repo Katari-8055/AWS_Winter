@@ -1451,3 +1451,33 @@ the lifecycle happy path now asserts `confirmedAt` is stored.
   screens (stock, claims, ledger), Proof Lab, the 404 and error screens, the
   map legend, the weather control and a few toasts. About 120 strings.
 - Activity and notification sentences are written by the server in English.
+
+## Phase 7.9 - request cards: clearer status, quieter history
+
+What was built (frontend only, no API change):
+
+- `CoverageBar`: a percentage next to "N of M received". On a cancelled request
+  the written-off part of the track is hatched, so it reads as "no longer needed"
+  rather than "missing". Legend rows with a 0 are hidden; a request cancelled
+  before anything arrived says so in one line instead of three zeros.
+- Request card: a status chip with an icon (never colour alone) and a matching
+  coloured left edge. Completed and Cancelled cards dim their urgency chip and
+  item icon, so live requests stand out. Footer shows "Raised <date>" and, when
+  cancelled, "Cancelled <date>", from `createdAt`/`cancelledAt`. The bare arrow
+  became a "View details" link.
+- New strings `coverage.cancelledBeforeArrival`, `requests.cancelledOn`,
+  `requests.viewDetails` in all seven languages.
+
+### Verification
+
+| Check            | Result                                                  |
+| ---------------- | ------------------------------------------------------- |
+| `npm run verify` | passed: backend 422 tests, frontend 118 tests, lint, tsc |
+| screenshots      | Active and History tabs as shelter-demo, rendered       |
+
+### Known issues
+
+- `CoverageBar` is shared with the request detail page, which gets the same
+  changes; not screenshotted there.
+- New translations are machine-quality, like the rest of Phase 7.8.
+- E2E suite not re-run for this change (no spec asserts on the card text).

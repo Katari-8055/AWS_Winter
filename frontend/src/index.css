@@ -235,6 +235,15 @@ body {
   animation: wr-pulse-ring 2.4s ease-out infinite;
 }
 
+/* Diagonal stripes: a quantity that was written off, not one still missing. */
+.wr-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(100 116 139 / 0.28) 0 2px,
+    transparent 2px 6px
+  );
+}
+
 .wr-grow {
   transform-origin: left center;
   animation: wr-grow 700ms var(--ease-rise) both;

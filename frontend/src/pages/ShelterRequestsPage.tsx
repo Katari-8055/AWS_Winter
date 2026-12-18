@@ -14,13 +14,20 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
+  CalendarDays,
+  CircleCheck,
+  CircleDot,
+  CircleX,
   ClipboardList,
   History,
   Home,
+  Hourglass,
   Inbox,
   Package,
   Plus,
+  Truck,
   Users,
+  type LucideIcon,
 } from 'lucide-react';
 import type { RequestStatus, ShelterRequest } from '../api/types.js';
 import { useOrgs, useRequests } from '../hooks/useApi.js';
@@ -49,14 +56,24 @@ import {
   type UrgencyFilter,
 } from '../lib/request-views.js';
 
-/** Derived status to a tone. Completed reads as done, cancelled as retired. */
-const STATUS_TONE: Record<RequestStatus, Tone> = {
-  Open: 'blue',
-  'Partially covered': 'amber',
-  Covered: 'purple',
-  Completed: 'green',
-  Cancelled: 'navy',
+/**
+ * Derived status to a tone, an icon and a card edge. Completed reads as done,
+ * cancelled as retired. The icon is there so status never rests on colour alone.
+ */
+const STATUS_STYLE: Record<RequestStatus, { tone: Tone; icon: LucideIcon; edge: string }> = {
+  Open: { tone: 'blue', icon: CircleDot, edge: 'border-l-accent-blue' },
+  'Partially covered': { tone: 'amber', icon: Hourglass, edge: 'border-l-amber' },
+  Covered: { tone: 'purple', icon: Truck, edge: 'border-l-accent-purple' },
+  Completed: { tone: 'green', icon: CircleCheck, edge: 'border-l-accent-green' },
+  Cancelled: { tone: 'navy', icon: CircleX, edge: 'border-l-ink/25' },
 };
+
+/** Finished requests: nothing left to act on, so the card steps back. */
+const isFinished = (status: RequestStatus) => status === 'Completed' || status === 'Cancelled';
+
+function shortDate(iso: string, language: string): string {
+  return new Date(iso).toLocaleDateString(language, { day: 'numeric', month: 'short' });
+}
 
 /** A tab or filter chip: a real toggle button, with its count beside the label. */
 function Pill({
@@ -97,7 +114,7 @@ function Pill({
 }
 
 export default function ShelterRequestsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const catalog = useCatalogNames();
   const query = useRequests();
   const requests = useMemo(() => query.data?.requests ?? [], [query.data]);
@@ -259,51 +276,83 @@ export default function ShelterRequestsPage() {
         empty={emptyFor()}
       >
         <ul className="grid gap-5 xl:grid-cols-2">
-          {shown.map((request, index) => (
-            <Reveal as="li" key={request.reqId} index={index} className="min-w-0">
-              <Link
-                to={`/shelter/requests/${encodeURIComponent(request.reqId)}`}
-                className="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/30 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue motion-reduce:hover:translate-y-0"
-              >
-                <div className="flex items-start justify-between gap-3 border-b border-line bg-surface-sunk px-5 py-4">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <IconBadge icon={Package} tone="blue" size="sm" />
-                    <div className="min-w-0">
-                      <h2 className="truncate font-bold leading-snug text-ink">
-                        {request.qtyNeeded} × {catalog.name(request.itemId)}
-                      </h2>
-                      <span
-                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${TONES[STATUS_TONE[request.status]].soft}`}
-                      >
-                        {t(`status.${request.status}`)}
+          {shown.map((request, index) => {
+            const status = STATUS_STYLE[request.status];
+            const StatusIcon = status.icon;
+            const finished = isFinished(request.status);
+            return (
+              <Reveal as="li" key={request.reqId} index={index} className="min-w-0">
+                <Link
+                  to={`/shelter/requests/${encodeURIComponent(request.reqId)}`}
+                  className={`group flex h-full flex-col overflow-hidden rounded-card border border-l-4 border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/30 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue motion-reduce:hover:translate-y-0 ${status.edge}`}
+                >
+                  <div className="flex items-start justify-between gap-3 px-5 pt-5">
+                    <div className="flex min-w-0 items-start gap-3">
+                      <IconBadge
+                        icon={Package}
+                        tone={finished ? 'navy' : 'blue'}
+                        size="sm"
+                      />
+                      <div className="min-w-0">
+                        <h2 className="truncate text-lg font-bold leading-snug text-ink">
+                          {request.qtyNeeded} × {catalog.name(request.itemId)}
+                        </h2>
+                        <span
+                          className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${TONES[status.tone].soft}`}
+                        >
+                          <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t(`status.${request.status}`)}
+                        </span>
+                      </div>
+                    </div>
+                    <UrgencyChip
+                      urgency={request.urgency}
+                      className={`shrink-0 ${finished ? 'opacity-60 saturate-50' : ''}`}
+                    />
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-5">
+                    <div className="rounded-xl bg-surface-sunk px-4 py-3">
+                      <CoverageBar request={request} />
+                    </div>
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {canRaise ? null : (
+                          <MetaChip icon={Home}>
+                            {orgs.nameOf(request.shelterId, request.shelterId)}
+                          </MetaChip>
+                        )}
+                        <MetaChip icon={Users}>
+                          {t('requests.forPeopleShort', { count: request.peopleCount })}
+                        </MetaChip>
+                        <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                          <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                          {t('requests.raised', {
+                            when: shortDate(request.createdAt, i18n.language),
+                          })}
+                          {request.cancelledAt ? (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              {t('requests.cancelledOn', {
+                                when: shortDate(request.cancelledAt, i18n.language),
+                              })}
+                            </>
+                          ) : null}
+                        </span>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-accent-blue">
+                        {t('requests.viewDetails')}
+                        <ArrowRight
+                          className="h-4 w-4 transition group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0"
+                          aria-hidden="true"
+                        />
                       </span>
                     </div>
                   </div>
-                  <UrgencyChip urgency={request.urgency} className="shrink-0" />
-                </div>
-
-                <div className="flex flex-1 flex-col gap-4 px-5 py-4">
-                  <CoverageBar request={request} />
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap gap-2">
-                      {canRaise ? null : (
-                        <MetaChip icon={Home}>
-                          {orgs.nameOf(request.shelterId, request.shelterId)}
-                        </MetaChip>
-                      )}
-                      <MetaChip icon={Users}>
-                        {t('requests.forPeopleShort', { count: request.peopleCount })}
-                      </MetaChip>
-                    </div>
-                    <ArrowRight
-                      className="h-4 w-4 shrink-0 text-accent-blue transition group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </div>
-              </Link>
-            </Reveal>
-          ))}
+                </Link>
+              </Reveal>
+            );
+          })}
         </ul>
       </DataBlock>
     </div>

@@ -267,7 +267,9 @@
     "filterEmptyBody": "सर्व सक्रिय मागण्या पाहण्यासाठी \"सर्व प्राधान्ये\" निवडा.",
     "historyEmptyTitle": "अजून इतिहास नाही",
     "historyEmptyBody": "सर्व काही मिळाले आणि पुष्टी झाली, किंवा रद्द झाली की मागण्या येथे येतात.",
-    "historyNote": "पूर्ण झालेल्या मागण्या, नवीनतम आधी. डिलिव्हरी आणि पुराव्याचे फोटो पाहण्यासाठी एक उघडा."
+    "historyNote": "पूर्ण झालेल्या मागण्या, नवीनतम आधी. डिलिव्हरी आणि पुराव्याचे फोटो पाहण्यासाठी एक उघडा.",
+    "cancelledOn": "{{when}} रद्द",
+    "viewDetails": "तपशील पहा"
   },
   "admin": {
     "title": "आढावा",
@@ -365,7 +367,8 @@
     "stillOpen": "अजून बाकी",
     "noLongerNeeded": "आता गरज नाही",
     "summary": "{{needed}} पैकी {{confirmed}} मिळाले",
-    "aria": "{{needed}} पैकी {{confirmed}} मिळाले, {{claimed}} वाटेत, {{open}} {{openLabel}}"
+    "aria": "{{needed}} पैकी {{confirmed}} मिळाले, {{claimed}} वाटेत, {{open}} {{openLabel}}",
+    "cancelledBeforeArrival": "काहीही पोहोचण्यापूर्वी रद्द केले"
   },
   "toast": {
     "region": "सूचना",

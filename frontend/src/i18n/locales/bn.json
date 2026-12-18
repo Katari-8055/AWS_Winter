@@ -267,7 +267,9 @@
     "filterEmptyBody": "সব চলমান অনুরোধ দেখতে \"সব অগ্রাধিকার\" বেছে নিন।",
     "historyEmptyTitle": "এখনও কোনো ইতিহাস নেই",
     "historyEmptyBody": "সবকিছু পাওয়া ও নিশ্চিত হলে, অথবা বাতিল হলে অনুরোধ এখানে চলে আসে।",
-    "historyNote": "শেষ হওয়া অনুরোধ, নতুনতম আগে। ডেলিভারি ও প্রমাণের ছবি দেখতে একটি খুলুন।"
+    "historyNote": "শেষ হওয়া অনুরোধ, নতুনতম আগে। ডেলিভারি ও প্রমাণের ছবি দেখতে একটি খুলুন।",
+    "cancelledOn": "{{when}} বাতিল",
+    "viewDetails": "বিস্তারিত দেখুন"
   },
   "admin": {
     "title": "সারসংক্ষেপ",
@@ -365,7 +367,8 @@
     "stillOpen": "এখনও বাকি",
     "noLongerNeeded": "আর দরকার নেই",
     "summary": "{{needed}}-এর মধ্যে {{confirmed}} পাওয়া গেছে",
-    "aria": "{{needed}}-এর মধ্যে {{confirmed}}টি পাওয়া গেছে, {{claimed}}টি পথে, {{open}}টি {{openLabel}}"
+    "aria": "{{needed}}-এর মধ্যে {{confirmed}}টি পাওয়া গেছে, {{claimed}}টি পথে, {{open}}টি {{openLabel}}",
+    "cancelledBeforeArrival": "কিছু পৌঁছানোর আগেই বাতিল করা হয়েছে"
   },
   "toast": {
     "region": "বিজ্ঞপ্তি",
