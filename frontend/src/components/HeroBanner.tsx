@@ -1,51 +1,64 @@
 /**
  * The greeting banner at the top of a role's home screen.
  *
- * It carries ONE main action (AGENTS.md UX rules) and, optionally, a status
- * card beside it. Everything in that card is passed in by the page from data
- * the API returned - this component invents nothing.
+ * It carries ONE main action (AGENTS.md UX rules). The photograph sits on the
+ * right and its left edge is masked into the card's own background, so the
+ * greeting and the button never cross it and there is no hard seam between
+ * picture and page.
  */
 
 import type { ReactNode } from 'react';
+import { Snowflake } from 'lucide-react';
 import { Snowfall } from './ui/Snowfall.jsx';
-import { TentArt } from './ui/WinterArt.jsx';
+import { HeroPhoto, PhotoBand } from './ui/WinterPhoto.jsx';
+import { SnowHills } from './ui/SnowWave.jsx';
 
 export function HeroBanner({
   greeting,
   line,
   action,
-  aside,
 }: {
   greeting: string;
   line: string;
   action?: ReactNode;
-  aside?: ReactNode;
 }) {
   return (
-    <section className="relative overflow-hidden rounded-card bg-gradient-to-br from-nav-from via-nav-from to-nav-to text-white shadow-card">
-      <Snowfall />
+    <section className="relative isolate flex flex-col overflow-hidden rounded-[22px] border border-line bg-gradient-to-b from-[#dde8fb] to-[#f4f8ff] shadow-card sm:min-h-[260px]">
+      {/* Narrow screens stack: a band on top, the words at full width below. */}
+      <PhotoBand className="h-28 sm:hidden" />
 
-      {/* The tent sits behind the words and fades out before it reaches them. */}
-      <TentArt className="pointer-events-none absolute -bottom-2 right-0 h-44 w-72 text-white/30 opacity-70 [mask-image:linear-gradient(to_left,black,transparent)] sm:h-52 sm:w-96" />
+      <HeroPhoto
+        className="hidden sm:block"
+        widthClass="sm:w-[62%]"
+        objectPosition="right 60%"
+        fadeStop="46%"
+        zoom
+        eager
+      />
 
-      <div className="relative z-10 flex flex-col gap-6 p-6 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
-        <div className="max-w-xl">
-          <h1 className="text-2xl font-extrabold leading-tight tracking-tight sm:text-3xl">
+      {/* Over the picture, where white droplets have something to show against. */}
+      <Snowfall className="left-[30%] hidden sm:block" />
+
+      <div className="relative z-10 flex flex-1 flex-col justify-center gap-4 p-6 sm:max-w-[56%] sm:p-8">
+        <div>
+          <h1 className="text-2xl font-extrabold leading-tight tracking-tight text-ink sm:text-3xl">
             {greeting}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-white/75 sm:text-base">{line}</p>
-          {action ? <div className="mt-6">{action}</div> : null}
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-ink-soft">{line}</p>
         </div>
-
-        {aside ? <div className="w-full shrink-0 lg:w-72">{aside}</div> : null}
+        {action ? <div>{action}</div> : null}
       </div>
     </section>
   );
 }
 
 /**
- * The glass panel that sits beside the greeting. A plain definition list: the
- * page supplies the rows, so an absent figure is simply not passed in.
+ * The status card beside the hero.
+ *
+ * Every row is passed in by the page from something the API returned. There is
+ * no GET for area weather - only the override POST - so this reports the
+ * weather SOURCE and the figures around it, and never a temperature it would
+ * have had to invent.
  */
 export function HeroStatus({
   title,
@@ -55,15 +68,23 @@ export function HeroStatus({
   rows: { label: string; value: string; tone?: 'default' | 'alert' }[];
 }) {
   return (
-    <div className="rounded-control border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-      <p className="text-xs font-bold uppercase tracking-wide text-white/60">{title}</p>
-      <dl className="mt-3 space-y-2.5">
+    <section className="relative isolate h-full overflow-hidden rounded-card border border-line bg-gradient-to-b from-white to-[#f2f7ff] p-5 shadow-card">
+      <Snowflake
+        className="wr-spin-slow absolute -right-4 -top-4 h-24 w-24 text-accent-blue/10"
+        aria-hidden="true"
+      />
+
+      <p className="relative z-10 text-xs font-bold uppercase tracking-wide text-ink-soft">
+        {title}
+      </p>
+
+      <dl className="relative z-10 mt-4 space-y-3">
         {rows.map((row) => (
           <div key={row.label} className="flex items-baseline justify-between gap-3 text-sm">
-            <dt className="text-white/70">{row.label}</dt>
+            <dt className="text-ink-soft">{row.label}</dt>
             <dd
               className={`shrink-0 font-bold tabular-nums ${
-                row.tone === 'alert' ? 'text-amber' : 'text-white'
+                row.tone === 'alert' ? 'text-accent-orange' : 'text-ink'
               }`}
             >
               {row.value}
@@ -71,6 +92,8 @@ export function HeroStatus({
           </div>
         ))}
       </dl>
-    </div>
+
+      <SnowHills className="text-accent-blue" />
+    </section>
   );
 }

@@ -55,7 +55,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+        className="w-full max-w-md rounded-card border border-line bg-surface p-6 shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
       >
         <h2 className="text-lg font-semibold text-navy">{title}</h2>
         <div className="mt-2 text-sm text-navy/70">{children}</div>

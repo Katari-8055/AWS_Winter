@@ -38,14 +38,32 @@ export function useUrgencyLabel(): (urgency: Urgency) => string {
   return (urgency: Urgency) => t(`urgency.${urgency}`);
 }
 
-export function UrgencyChip({ urgency, className = '' }: { urgency: Urgency; className?: string }) {
+/** On a dark photo header the tint has nothing to sit on, so it goes solid. */
+const ON_DARK: Record<Urgency, string> = {
+  CRITICAL: 'bg-white text-urgency-critical ring-white/40',
+  HIGH: 'bg-white text-urgency-high ring-white/40',
+  NORMAL: 'bg-white text-urgency-normal ring-white/40',
+  LOW: 'bg-white text-ink-soft ring-white/40',
+};
+
+export function UrgencyChip({
+  urgency,
+  onDark = false,
+  className = '',
+}: {
+  urgency: Urgency;
+  onDark?: boolean;
+  className?: string;
+}) {
   const style = URGENCY_STYLE[urgency];
   const Icon = style.icon;
   const label = useUrgencyLabel()(urgency);
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${style.className} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ring-1 ring-inset ${
+        onDark ? ON_DARK[urgency] : style.className
+      } ${className}`}
     >
       <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {label}

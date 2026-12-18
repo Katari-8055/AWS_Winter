@@ -32,7 +32,7 @@ export function StepTracker({ status }: { status: ClaimStatus }) {
     const Icon = expired ? CircleSlash : PackageX;
     return (
       <div
-        className="flex items-center gap-2 rounded-lg bg-navy/5 px-3 py-2 text-sm text-navy/70"
+        className="flex items-center gap-2 rounded-control border border-line bg-surface-sunk px-3 py-2.5 text-sm font-semibold text-ink-soft"
         role="status"
       >
         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -55,27 +55,27 @@ export function StepTracker({ status }: { status: ClaimStatus }) {
           <li key={step.status} className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
             <div className="flex w-full items-center gap-1">
               <span
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                   done
-                    ? 'bg-navy text-white'
+                    ? 'bg-accent-blue text-white'
                     : active
-                      ? 'bg-amber text-navy ring-2 ring-amber/40'
-                      : 'bg-navy/10 text-navy/40'
+                      ? 'bg-amber text-navy ring-4 ring-amber/25'
+                      : 'bg-line text-ink-soft'
                 }`}
                 aria-hidden="true"
               >
-                {done ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                {done ? <Check className="h-4 w-4" /> : index + 1}
               </span>
               {index < STEPS.length - 1 ? (
                 <span
-                  className={`h-0.5 min-w-0 flex-1 rounded ${done ? 'bg-navy' : 'bg-navy/10'}`}
+                  className={`h-0.5 min-w-0 flex-1 rounded ${done ? 'bg-accent-blue' : 'bg-line'}`}
                   aria-hidden="true"
                 />
               ) : null}
             </div>
             <span
               className={`text-center text-[11px] leading-tight ${
-                active ? 'font-semibold text-navy' : 'text-navy/50'
+                active ? 'font-bold text-ink' : 'text-ink-soft'
               }`}
             >
               {t(step.labelKey)}

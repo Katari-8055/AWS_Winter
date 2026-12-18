@@ -29,15 +29,12 @@ export function CoverageBar({ request }: { request: ShelterRequest }) {
 
   return (
     <div>
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="font-medium text-navy">{request.status}</span>
-        <span className="tabular-nums text-navy/70">
-          {confirmed} of {request.qtyNeeded} received
-        </span>
-      </div>
+      <p className="text-sm font-semibold tabular-nums text-ink">
+        {confirmed} of {request.qtyNeeded} received
+      </p>
 
       <div
-        className="mt-2 flex h-3 overflow-hidden rounded-full bg-navy/10"
+        className="mt-2 flex h-3 overflow-hidden rounded-full bg-line"
         role="meter"
         aria-valuenow={confirmed}
         aria-valuemin={0}
@@ -50,13 +47,13 @@ export function CoverageBar({ request }: { request: ShelterRequest }) {
           openLabel: openLabel.toLowerCase(),
         })}
       >
-        <div className="bg-emerald-600" style={{ width: pct(confirmed) }} />
-        <div className="bg-amber" style={{ width: pct(claimed) }} />
+        <div className="wr-grow bg-accent-green" style={{ width: pct(confirmed) }} />
+        <div className="wr-grow bg-amber" style={{ width: pct(claimed) }} />
       </div>
 
-      <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-navy/60">
+      <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
         <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-emerald-600" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-accent-green" aria-hidden="true" />
           <dt>{t('coverage.received')}</dt>
           <dd className="font-semibold tabular-nums">{confirmed}</dd>
         </div>
@@ -66,7 +63,7 @@ export function CoverageBar({ request }: { request: ShelterRequest }) {
           <dd className="font-semibold tabular-nums">{claimed}</dd>
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-navy/20" aria-hidden="true" />
+          <span className="h-2 w-2 rounded-full bg-line" aria-hidden="true" />
           <dt>{openLabel}</dt>
           <dd className="font-semibold tabular-nums">{open}</dd>
         </div>

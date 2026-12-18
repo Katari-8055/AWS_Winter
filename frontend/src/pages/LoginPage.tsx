@@ -17,7 +17,11 @@ import { HOME_FOR } from '../auth/guards.jsx';
 import { Button } from '../components/Button.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
 import { FullPageSpinner } from '../components/Spinner.jsx';
+import { Reveal } from '../components/ui/Reveal.jsx';
 import { LanguageSwitcher } from '../components/LanguageSwitcher.jsx';
+import { SnowHills } from '../components/ui/SnowWave.jsx';
+import { Snowfall } from '../components/ui/Snowfall.jsx';
+import { CabinPhoto, HeroPhoto } from '../components/ui/WinterPhoto.jsx';
 
 interface DemoAccount {
   userId: string;
@@ -86,63 +90,102 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10 sm:py-16">
-      {/* The switcher sits above everything: a Hindi reader should not have to
-          sign in before they can change the language. */}
-      <div className="flex justify-end">
-        <LanguageSwitcher tone="light" />
-      </div>
-
-      <div className="mt-4 text-center">
-        <Snowflake className="mx-auto h-10 w-10 text-amber" aria-hidden="true" />
-        <h1 className="mt-4 text-2xl font-bold text-navy sm:text-3xl">{t('login.title')}</h1>
-        <p className="mt-2 text-navy/70">{t('login.taglineLong')}</p>
-      </div>
-
-      <div
-        className="mt-8 rounded-xl border border-amber/40 bg-amber/10 px-4 py-3 text-center text-sm text-navy"
-        role="note"
-      >
-        <strong className="font-semibold">{t('login.demoNoticeStrong')}</strong>{' '}
-        {t('login.demoNoticeBody')}
-      </div>
-
-      {error ? (
-        <ErrorText
-          className="mt-6"
-          error={error}
-          onRetry={() => {
-            setError(null);
-          }}
+    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
+      {/* The welcome side: navy, snow, and the one sentence that says what this is. */}
+      <div className="relative isolate flex min-h-[15rem] flex-col overflow-hidden bg-gradient-to-br from-nav-from to-nav-to text-white lg:min-h-screen">
+        <HeroPhoto
+          widthClass="w-[62%]"
+          objectPosition="right 62%"
+          fadeStop="52%"
+          zoom
+          eager
+          className="hidden sm:block lg:hidden"
         />
-      ) : null}
+        <Snowfall className="hidden sm:block" />
 
-      <ul className="mt-8 grid gap-4 sm:grid-cols-2">
-        {ACCOUNTS.map((account) => {
-          const Icon = account.icon;
-          const busy = pending === account.userId;
-          return (
-            <li key={account.userId}>
-              <Button
-                variant="secondary"
-                className="h-full w-full flex-col items-start gap-1 p-5 text-left"
-                busy={busy}
-                busyLabel={t('login.signingIn')}
-                disabled={pending !== null && !busy}
-                onClick={() => void onPick(account)}
-              >
-                <span className="flex items-center gap-2 text-base font-semibold">
-                  <Icon className="h-5 w-5 text-amber" aria-hidden="true" />
-                  {t(account.labelKey)}
-                </span>
-                <span className="text-sm font-normal text-navy/60">{t(account.blurbKey)}</span>
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
+        <div className="relative z-10 flex flex-1 flex-col justify-center px-6 py-10 sm:px-10 lg:py-14">
+          <span className="inline-flex w-fit items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white/90 ring-1 ring-inset ring-white/20">
+            <Snowflake className="h-3.5 w-3.5 wr-spin-slow" aria-hidden="true" />
+            {t('login.demoNoticeStrong')}
+          </span>
+          <h1 className="mt-4 max-w-md text-3xl font-extrabold tracking-tight sm:text-4xl">
+            {t('login.title')}
+          </h1>
+          <p className="mt-3 max-w-md leading-relaxed text-white/80 sm:max-w-sm lg:max-w-md">
+            {t('login.taglineLong')}
+          </p>
+        </div>
 
-      <p className="mt-8 text-center text-xs text-navy/50">{t('login.pollingNote')}</p>
+        {/* The cabin only has room to breathe on a tall screen. */}
+        <CabinPhoto
+          objectPosition="50% 72%"
+          className="relative z-0 hidden h-[38vh] max-h-[22rem] shrink-0 lg:block"
+        />
+        <SnowHills className="z-0 text-white lg:hidden" />
+      </div>
+
+      {/* The choosing side. */}
+      <div className="flex flex-col px-4 py-8 sm:px-8 lg:py-12">
+        {/* The switcher sits above everything: a Hindi reader should not have to
+            sign in before they can change the language. */}
+        <div className="flex justify-end">
+          <LanguageSwitcher tone="light" />
+        </div>
+
+        <div className="mx-auto mt-6 w-full max-w-md lg:my-auto">
+          <h2 className="text-lg font-extrabold tracking-tight text-ink">
+            {t('login.pickAccount')}
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-soft" role="note">
+            {t('login.demoNoticeBody')}
+          </p>
+
+          {error ? (
+            <ErrorText
+              className="mt-5"
+              error={error}
+              onRetry={() => {
+                setError(null);
+              }}
+            />
+          ) : null}
+
+          <ul className="mt-6 space-y-3">
+            {ACCOUNTS.map((account, index) => {
+              const Icon = account.icon;
+              const busy = pending === account.userId;
+              return (
+                <Reveal as="li" key={account.userId} index={index}>
+                  <Button
+                    variant="secondary"
+                    className="w-full items-center justify-start gap-3.5 p-4 text-left"
+                    busy={busy}
+                    busyLabel={t('login.signingIn')}
+                    disabled={pending !== null && !busy}
+                    onClick={() => void onPick(account)}
+                  >
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber/15 text-[#8a5200]">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-base font-bold text-ink">
+                        {t(account.labelKey)}
+                      </span>
+                      <span className="mt-0.5 block text-sm font-normal leading-snug text-ink-soft">
+                        {t(account.blurbKey)}
+                      </span>
+                    </span>
+                  </Button>
+                </Reveal>
+              );
+            })}
+          </ul>
+
+          <p className="mt-8 text-center text-xs leading-relaxed text-ink-soft">
+            {t('login.pollingNote')}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

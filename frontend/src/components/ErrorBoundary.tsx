@@ -37,7 +37,7 @@ export class ErrorBoundary extends Component<Props, State> {
         <p className="mt-2 text-sm text-navy/70">
           Nothing was lost: every claim and delivery lives on the server, not in this page.
         </p>
-        <p className="mt-4 rounded-lg bg-white p-3 text-left font-mono text-xs text-navy/60">
+        <p className="mt-4 rounded-control border border-line bg-surface p-3 text-left font-mono text-xs text-ink-soft">
           {error.message}
         </p>
         <button
@@ -45,7 +45,7 @@ export class ErrorBoundary extends Component<Props, State> {
           onClick={() => {
             this.setState({ error: null });
           }}
-          className="mt-6 rounded-lg bg-amber px-5 py-2.5 font-semibold text-navy transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
+          className="mt-6 min-h-[44px] rounded-control bg-amber px-5 py-2.5 font-bold text-navy transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-navy"
         >
           Try this screen again
         </button>

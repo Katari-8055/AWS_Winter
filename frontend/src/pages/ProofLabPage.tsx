@@ -12,6 +12,8 @@
 import { useCallback, useState } from 'react';
 import { FlaskConical, Play, RotateCcw } from 'lucide-react';
 import { Button } from '../components/Button.jsx';
+import { SnowHills } from '../components/ui/SnowWave.jsx';
+import { Snowfall } from '../components/ui/Snowfall.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
 import { ProofLabResults } from '../components/ProofLabResults.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
@@ -118,23 +120,25 @@ export default function ProofLabPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <header className="space-y-2">
-        <p className="inline-flex items-center gap-2 rounded-full bg-navy/5 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-navy/70">
+      <header className="relative isolate overflow-hidden rounded-card border border-line bg-gradient-to-br from-nav-from to-nav-to p-6 text-white shadow-card sm:p-8">
+        <Snowfall className="opacity-70" />
+        <p className="relative inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white/90 ring-1 ring-inset ring-white/20">
           <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
           Live concurrency test · sample data
         </p>
-        <h1 className="text-2xl font-bold text-navy">Proof Lab</h1>
-        <p className="max-w-2xl text-navy/70">
+        <h1 className="relative mt-3 text-3xl font-extrabold tracking-tight">Proof Lab</h1>
+        <p className="relative mt-2 max-w-2xl leading-relaxed text-white/85">
           The Proof Lab centre holds exactly {LAB.qty} blankets. Pressing the button below fires{' '}
           {LAB.attempts} real claims for all {LAB.qty} of them at once, through the same API a
           volunteer uses. Exactly one can succeed: the stock change and the claim are written in a
           single conditional transaction, so the other {LAB.attempts - 1} are refused by the
           database rather than by this page.
         </p>
-        <p className="max-w-2xl text-sm text-navy/60">
+        <p className="relative mt-2 max-w-2xl text-sm leading-relaxed text-white/70">
           These fixtures are isolated. They never appear on the task board, the map or the KPI
           tiles, and resetting the lab leaves every other centre, request and delivery untouched.
         </p>
+        <SnowHills className="text-white" />
       </header>
 
       <div className="flex flex-wrap gap-3">
@@ -158,7 +162,10 @@ export default function ProofLabPage() {
       {error ? <ErrorText error={error} /> : null}
 
       {running ? (
-        <p className="rounded-xl border border-navy/10 bg-white p-5 text-navy/70" aria-busy="true">
+        <p
+          className="rounded-card border border-line bg-surface p-5 font-semibold text-ink-soft shadow-card"
+          aria-busy="true"
+        >
           Waiting for the server to settle {LAB.attempts} claims…
         </p>
       ) : null}
@@ -173,7 +180,7 @@ export default function ProofLabPage() {
       ) : null}
 
       {!run && !running ? (
-        <p className="rounded-xl border border-dashed border-navy/20 bg-white/60 p-6 text-center text-navy/60">
+        <p className="rounded-card border border-dashed border-line bg-surface/70 p-8 text-center leading-relaxed text-ink-soft">
           No run yet. Press the button and watch the server refuse nineteen of them.
         </p>
       ) : null}

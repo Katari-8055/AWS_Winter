@@ -13,7 +13,15 @@
 
 import { useCallback, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Boxes, MapPin, Package, Snowflake, Users } from 'lucide-react';
+import {
+  Boxes,
+  CheckCircle2,
+  MapPin,
+  Package,
+  Snowflake,
+  TriangleAlert,
+  Users,
+} from 'lucide-react';
 import type { Task } from '../api/types.js';
 import { ApiError } from '../api/client.js';
 import { Button } from './Button.jsx';
@@ -24,6 +32,11 @@ import { countOf } from '../lib/text.js';
 import { itemNameOf } from '../lib/catalog.js';
 import { WhyThisMatch } from './WhyThisMatch.jsx';
 import { OrgName } from './VerifiedBadge.jsx';
+import { HeroPhoto } from './ui/WinterPhoto.jsx';
+import { SnowCrest } from './ui/SnowWave.jsx';
+import { ScoreRing } from './ui/ScoreRing.jsx';
+import { MetaChip } from './ui/MetaChip.jsx';
+import { IconBadge } from './ui/IconBadge.jsx';
 import type { OrgIndex } from '../lib/orgs.js';
 
 /**
@@ -80,6 +93,13 @@ function newClaimId(): string {
     return crypto.randomUUID();
   }
   return `claim-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** A stable horizontal crop per bundle, between 20% and 80% of the picture. */
+function framingFor(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 997;
+  return `${20 + (hash % 61)}% 55%`;
 }
 
 /** The cold note, straight from the scoring breakdown the API sent. */
@@ -143,6 +163,12 @@ export function TaskCard({
 
   const coldNote = coldNoteOf(task);
   /*
+   * One photograph, many cards: each frames a different part of it, so a board
+   * of eight does not look like the same picture stamped eight times. Derived
+   * from the ids, so a card keeps its own crop across a refresh.
+   */
+  const framing = framingFor(`${task.requestId}${task.centreId}`);
+  /*
    * Which bundle this card is for, on every one of its views. The card changes
    * shape completely between claimable, claimed and lost, so without a stable
    * handle a browser test cannot follow one card across a board that re-sorts.
@@ -167,57 +193,65 @@ export function TaskCard({
     return (
       <article
         data-bundle={bundleId}
-        className="rounded-xl border border-urgency-high/30 bg-white p-5 shadow-sm"
+        className="overflow-hidden rounded-card border border-accent-orange/25 bg-surface shadow-card"
         aria-labelledby={`lost-${task.requestId}`}
       >
-        <h3 id={`lost-${task.requestId}`} className="text-base font-semibold text-navy">
-          {t('task.lostTitle')}
-        </h3>
-        <p className="mt-1 text-sm text-navy/70">
-          {/* The server's own wording: it knows which rule actually fired. */}
-          {outcome.error.message}
-        </p>
-        <p className="mt-3 rounded-lg bg-ice px-3 py-2 text-xs text-navy/70">
-          {t('task.lostReassurance')}
-        </p>
-
-        {nextBest ? (
-          <div className="mt-4 rounded-lg border border-navy/10 bg-ice/50 p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-navy/50">
-              {t('task.nextBest')}
+        <div className="flex items-start gap-3 border-b border-line bg-accent-orange/5 p-5">
+          <IconBadge icon={TriangleAlert} tone="orange" size="sm" />
+          <div className="min-w-0">
+            <h3 id={`lost-${task.requestId}`} className="text-base font-bold text-ink">
+              {t('task.lostTitle')}
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+              {/* The server's own wording: it knows which rule actually fired. */}
+              {outcome.error.message}
             </p>
-            <p className="mt-1 font-semibold text-navy">
-              {t('task.nextBestLine', {
-                count: nextBest.suggestedQty,
-                item: itemNameOf(nextBest, i18n.language),
-                shelter: nextBest.shelterName,
-              })}
-            </p>
-            <p className="mt-0.5 text-sm text-navy/70">
-              {t('task.pickUpAt', { centre: nextBest.centreName })}
-              {nextBest.distanceKm !== undefined
-                ? ` · ${t('task.kmAway', { km: nextBest.distanceKm.toFixed(1) })}`
-                : ''}
-            </p>
-            <div className="mt-3 flex items-center gap-3">
-              <UrgencyChip urgency={nextBest.urgency} />
-              <span className="text-xs tabular-nums text-navy/60">
-                {t('task.score', { score: nextBest.score })}
-              </span>
-            </div>
-            <Button
-              className="mt-4 w-full"
-              onClick={() => onClaimNextBest?.(nextBest)}
-              disabled={!onClaimNextBest}
-            >
-              {t('task.claimInstead')}
-            </Button>
           </div>
-        ) : (
-          <p className="mt-4 rounded-lg border border-dashed border-navy/20 px-3 py-4 text-center text-sm text-navy/60">
-            {t('task.nothingElse')}
+        </div>
+
+        <div className="p-5">
+          <p className="rounded-control bg-app-from/70 px-3 py-2.5 text-xs leading-relaxed text-ink-soft">
+            {t('task.lostReassurance')}
           </p>
-        )}
+
+          {nextBest ? (
+            <div className="mt-4 rounded-control border border-line bg-surface-sunk p-4">
+              <p className="text-xs font-bold uppercase tracking-wide text-accent-blue">
+                {t('task.nextBest')}
+              </p>
+              <p className="mt-1.5 font-bold text-ink">
+                {t('task.nextBestLine', {
+                  count: nextBest.suggestedQty,
+                  item: itemNameOf(nextBest, i18n.language),
+                  shelter: nextBest.shelterName,
+                })}
+              </p>
+              <p className="mt-0.5 text-sm text-ink-soft">
+                {t('task.pickUpAt', { centre: nextBest.centreName })}
+                {nextBest.distanceKm !== undefined
+                  ? ` · ${t('task.kmAway', { km: nextBest.distanceKm.toFixed(1) })}`
+                  : ''}
+              </p>
+              <div className="mt-3 flex items-center gap-3">
+                <UrgencyChip urgency={nextBest.urgency} />
+                <span className="text-xs font-semibold tabular-nums text-ink-soft">
+                  {t('task.score', { score: nextBest.score })}
+                </span>
+              </div>
+              <Button
+                className="mt-4 w-full"
+                onClick={() => onClaimNextBest?.(nextBest)}
+                disabled={!onClaimNextBest}
+              >
+                {t('task.claimInstead')}
+              </Button>
+            </div>
+          ) : (
+            <p className="mt-4 rounded-control border border-dashed border-line px-3 py-5 text-center text-sm text-ink-soft">
+              {t('task.nothingElse')}
+            </p>
+          )}
+        </div>
       </article>
     );
   }
@@ -229,25 +263,33 @@ export function TaskCard({
     return (
       <article
         data-bundle={bundleId}
-        className="rounded-xl border border-emerald-500/30 bg-white p-5 shadow-sm"
+        className="overflow-hidden rounded-card border border-accent-green/30 bg-surface shadow-card"
       >
-        <h3 className="text-base font-semibold text-navy">
-          {t('task.claimedTitle', { what: amount(claimedQty) })}
-        </h3>
-        <p className="mt-1 text-sm text-navy/70">
-          {t('task.collectAndDeliver', { centre: task.centreName, shelter: task.shelterName })}
-        </p>
-        {outcome.replay ? (
-          <p className="mt-3 rounded-lg bg-ice px-3 py-2 text-xs text-navy/70">
-            {t('task.replayNote')}
+        <div className="flex items-start gap-3 border-b border-line bg-accent-green/5 p-5">
+          <IconBadge icon={CheckCircle2} tone="green" size="sm" />
+          <div className="min-w-0">
+            <h3 className="text-base font-bold text-ink">
+              {t('task.claimedTitle', { what: amount(claimedQty) })}
+            </h3>
+            <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+              {t('task.collectAndDeliver', { centre: task.centreName, shelter: task.shelterName })}
+            </p>
+          </div>
+        </div>
+
+        <div className="space-y-3 p-5">
+          {outcome.replay ? (
+            <p className="rounded-control bg-app-from/70 px-3 py-2.5 text-xs leading-relaxed text-ink-soft">
+              {t('task.replayNote')}
+            </p>
+          ) : null}
+          <p className="text-sm text-ink-soft">
+            <Trans
+              i18nKey="task.onYourList"
+              components={{ strong: <strong className="font-bold text-ink" /> }}
+            />
           </p>
-        ) : null}
-        <p className="mt-3 text-sm text-navy/60">
-          <Trans
-            i18nKey="task.onYourList"
-            components={{ strong: <strong className="font-semibold text-navy" /> }}
-          />
-        </p>
+        </div>
       </article>
     );
   }
@@ -259,87 +301,109 @@ export function TaskCard({
   return (
     <article
       data-bundle={bundleId}
-      className="rounded-xl border border-navy/10 bg-white p-5 shadow-sm"
+      className="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:shadow-lift motion-reduce:hover:translate-y-0"
       aria-labelledby={`task-${task.requestId}`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <UrgencyChip urgency={task.urgency} />
-        <span className="shrink-0 text-xs font-semibold tabular-nums text-navy/50">
-          {t('task.score', { score: task.score })}
-        </span>
-      </div>
-
-      <h3 id={`task-${task.requestId}`} className="mt-3 text-lg font-semibold leading-snug">
-        {t('task.needed', { count: task.remaining, item: itemName })}
-      </h3>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-navy/70">
-        <OrgName name={task.shelterName} verified={orgs?.isVerified(task.shelterId)} />·{' '}
-        {task.shelterArea}
-      </p>
-
-      {coldNote ? (
-        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-urgency-normal/10 px-2.5 py-1 text-xs font-medium text-urgency-normal">
-          <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
-          {coldNote}
-        </p>
-      ) : null}
-
-      <dl className="mt-4 space-y-2 text-sm">
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4 w-4 shrink-0 text-navy/40" aria-hidden="true" />
-          <dt className="sr-only">Pickup centre</dt>
-          <dd className="flex flex-wrap items-center gap-x-1.5 text-navy/80">
-            <OrgName name={task.centreName} verified={orgs?.isVerified(task.centreId)} />
-            {task.distanceKm !== undefined ? (
-              <span className="text-navy/60">
-                {' '}
-                · {t('task.kmAway', { km: task.distanceKm.toFixed(1) })}
-              </span>
-            ) : null}
-          </dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <Boxes className="h-4 w-4 shrink-0 text-navy/40" aria-hidden="true" />
-          <dt className="sr-only">Stock at that centre</dt>
-          <dd className="text-navy/80">
-            {t('task.availableThere', { count: task.availableAtCentre })}
-          </dd>
-        </div>
-        <div className="flex items-center gap-2">
-          <Users className="h-4 w-4 shrink-0 text-navy/40" aria-hidden="true" />
-          <dt className="sr-only">People covered</dt>
-          <dd className="text-navy/80">{t('task.forPeople', { count: task.peopleCount })}</dd>
-        </div>
-      </dl>
-
-      <div className="mt-4">
-        <WhyThisMatch breakdown={task.breakdown} score={task.score} />
-      </div>
-
-      <div className="mt-5">
-        <QuantityStepper
-          value={qty}
-          max={maxQty}
-          onChange={setQty}
-          label={t('task.take')}
-          unit={itemLower}
-          disabled={busy}
+      {/* ------------------------------------------------- the photo header */}
+      <header className="relative isolate overflow-hidden bg-gradient-to-br from-nav-from via-nav-from to-nav-to text-white">
+        <HeroPhoto
+          widthClass="w-[58%]"
+          objectPosition={framing}
+          fadeStop="58%"
+          className="opacity-90"
         />
+
+        {/*
+          A scrim, so the title never has to compete with the lamp behind it.
+          It sits above the picture and below the words.
+        */}
+        <div
+          className="absolute inset-0 z-[1] bg-gradient-to-r from-nav-from via-nav-from/80 to-transparent"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 flex items-start justify-between gap-3 p-5 pb-9">
+          <div className="min-w-0">
+            <UrgencyChip urgency={task.urgency} onDark />
+
+            <h3
+              id={`task-${task.requestId}`}
+              className="mt-3 text-xl font-extrabold leading-snug drop-shadow-sm"
+            >
+              {t('task.needed', { count: task.remaining, item: itemName })}
+            </h3>
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-white/80 drop-shadow-sm">
+              <OrgName name={task.shelterName} verified={orgs?.isVerified(task.shelterId)} />·{' '}
+              {task.shelterArea}
+            </p>
+          </div>
+
+          <ScoreRing score={task.score} label={t('task.score', { score: task.score })} />
+        </div>
+
+        {/* Snow piled where the photograph meets the card. */}
+        <SnowCrest className="text-surface" />
+      </header>
+
+      {/* -------------------------------------------------------- the facts */}
+      <div className="flex flex-1 flex-col gap-4 p-5 pt-4">
+        <div className="flex items-center gap-3 rounded-control border border-line bg-surface-sunk p-3">
+          <IconBadge icon={MapPin} tone="blue" size="sm" />
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-x-1.5 text-sm font-bold text-ink">
+              <OrgName name={task.centreName} verified={orgs?.isVerified(task.centreId)} />
+            </p>
+            <p className="text-xs text-ink-soft">{t('task.pickUpHere')}</p>
+          </div>
+          {task.distanceKm !== undefined ? (
+            <span className="shrink-0 rounded-full bg-ink px-2.5 py-1 text-xs font-bold tabular-nums text-white">
+              {t('task.kmAway', { km: task.distanceKm.toFixed(1) })}
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {coldNote ? (
+            <MetaChip icon={Snowflake} tone="blue">
+              {coldNote}
+            </MetaChip>
+          ) : null}
+          <MetaChip icon={Boxes} tone="purple">
+            {t('task.availableThere', { count: task.availableAtCentre })}
+          </MetaChip>
+          <MetaChip icon={Users} tone="green">
+            {t('task.forPeople', { count: task.peopleCount })}
+          </MetaChip>
+        </div>
+
+        <WhyThisMatch breakdown={task.breakdown} score={task.score} />
+
+        {phase.kind === 'error' ? (
+          <ErrorText error={phase.error} onRetry={() => void claim()} />
+        ) : null}
+
+        {/* The one action, with its quantity beside it. */}
+        <div className="mt-auto flex flex-col gap-3 sm:flex-row sm:items-center">
+          <QuantityStepper
+            value={qty}
+            max={maxQty}
+            onChange={setQty}
+            label={t('task.take')}
+            unit={itemLower}
+            disabled={busy}
+            compact
+          />
+          <Button
+            className="flex-1"
+            onClick={() => void claim()}
+            busy={busy}
+            busyLabel={t('task.claiming')}
+          >
+            <Package className="h-4 w-4" aria-hidden="true" />
+            {t('task.claim', { what: amount(qty) })}
+          </Button>
+        </div>
       </div>
-
-      {phase.kind === 'error' ? (
-        <ErrorText className="mt-4" error={phase.error} onRetry={() => void claim()} />
-      ) : null}
-
-      <Button
-        className="mt-5 w-full"
-        onClick={() => void claim()}
-        busy={busy}
-        busyLabel={t('task.claiming')}
-      >
-        <Package className="h-4 w-4" aria-hidden="true" />
-        {t('task.claim', { what: amount(qty) })}
-      </Button>
     </article>
   );
 }

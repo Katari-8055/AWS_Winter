@@ -7,97 +7,111 @@
 
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { ClipboardList, Plus } from 'lucide-react';
+import { ArrowRight, ClipboardList, Package, Plus, Users } from 'lucide-react';
 import type { RequestStatus } from '../api/types.js';
 import { useRequests } from '../hooks/useApi.js';
 import { Button } from '../components/Button.jsx';
 import { CoverageBar } from '../components/CoverageBar.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
-import { ErrorText } from '../components/ErrorText.jsx';
+import { PageHeader } from '../components/PageHeader.jsx';
 import { SkeletonList } from '../components/Skeleton.jsx';
 import { UrgencyChip } from '../components/UrgencyChip.jsx';
+import { DataBlock } from '../components/ui/DataBlock.jsx';
+import { IconBadge } from '../components/ui/IconBadge.jsx';
+import { MetaChip } from '../components/ui/MetaChip.jsx';
+import { Reveal } from '../components/ui/Reveal.jsx';
+import { TONES, type Tone } from '../components/ui/tokens.js';
 import { useCatalogNames } from '../hooks/useCatalogNames.js';
 
-const STATUS_STYLE: Record<RequestStatus, string> = {
-  Open: 'bg-urgency-normal/10 text-urgency-normal',
-  'Partially covered': 'bg-amber/20 text-navy',
-  Covered: 'bg-amber/20 text-navy',
-  Completed: 'bg-emerald-600/10 text-emerald-700',
-  Cancelled: 'bg-navy/10 text-navy/50',
+/** Derived status to a tone. Completed reads as done, cancelled as retired. */
+const STATUS_TONE: Record<RequestStatus, Tone> = {
+  Open: 'blue',
+  'Partially covered': 'amber',
+  Covered: 'purple',
+  Completed: 'green',
+  Cancelled: 'navy',
 };
 
 export default function ShelterRequestsPage() {
   const { t } = useTranslation();
   const catalog = useCatalogNames();
-  const { data, isPending, isError, error, refetch } = useRequests();
-  const requests = data?.requests ?? [];
+  const query = useRequests();
+  const requests = query.data?.requests ?? [];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-navy">{t('requests.title')}</h1>
-          <p className="mt-1 text-sm text-navy/60">{t('requests.listSubtitle')}</p>
-        </div>
-        <Link to="/shelter/new">
-          <Button>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t('nav.askForItems')}
-          </Button>
-        </Link>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t('requests.title')}
+        lead={t('requests.listSubtitle')}
+        action={
+          <Link to="/shelter/new">
+            <Button>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t('nav.askForItems')}
+            </Button>
+          </Link>
+        }
+      />
 
-      {isPending ? (
-        <SkeletonList count={3} label={t('requests.loading')} />
-      ) : isError ? (
-        <ErrorText error={error} onRetry={() => void refetch()} />
-      ) : requests.length === 0 ? (
-        <EmptyState
-          icon={ClipboardList}
-          title={t('requests.emptyTitle')}
-          action={
-            <Link to="/shelter/new">
-              <Button>{t('nav.askForItems')}</Button>
-            </Link>
-          }
-        >
-          {t('requests.emptyAction')}
-        </EmptyState>
-      ) : (
-        <ul className="space-y-4">
-          {requests.map((request) => (
-            <li key={request.reqId}>
+      <DataBlock
+        state={query}
+        skeleton={<SkeletonList count={3} label={t('requests.loading')} />}
+        isEmpty={requests.length === 0}
+        empty={
+          <EmptyState
+            icon={ClipboardList}
+            title={t('requests.emptyTitle')}
+            action={
+              <Link to="/shelter/new">
+                <Button>{t('nav.askForItems')}</Button>
+              </Link>
+            }
+          >
+            {t('requests.emptyAction')}
+          </EmptyState>
+        }
+      >
+        <ul className="grid gap-5 xl:grid-cols-2">
+          {requests.map((request, index) => (
+            <Reveal as="li" key={request.reqId} index={index} className="min-w-0">
               <Link
                 to={`/shelter/requests/${encodeURIComponent(request.reqId)}`}
-                className="block rounded-xl border border-navy/10 bg-white p-5 shadow-sm transition hover:border-amber/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+                className="group flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/30 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue motion-reduce:hover:translate-y-0"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-semibold text-navy">
-                      {request.qtyNeeded} × {catalog.name(request.itemId)}
-                    </h2>
-                    <p className="text-sm text-navy/60">
-                      {t('requests.forPeopleShort', { count: request.peopleCount })}
-                    </p>
+                <div className="flex items-start justify-between gap-3 border-b border-line bg-surface-sunk px-5 py-4">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <IconBadge icon={Package} tone="blue" size="sm" />
+                    <div className="min-w-0">
+                      <h2 className="truncate font-bold leading-snug text-ink">
+                        {request.qtyNeeded} × {catalog.name(request.itemId)}
+                      </h2>
+                      <span
+                        className={`mt-1 inline-block rounded-full px-2 py-0.5 text-xs font-bold ${TONES[STATUS_TONE[request.status]].soft}`}
+                      >
+                        {t(`status.${request.status}`)}
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <UrgencyChip urgency={request.urgency} />
-                    <span
-                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLE[request.status]}`}
-                    >
-                      {t(`status.${request.status}`)}
-                    </span>
-                  </div>
+                  <UrgencyChip urgency={request.urgency} className="shrink-0" />
                 </div>
 
-                <div className="mt-4">
+                <div className="flex flex-1 flex-col gap-4 px-5 py-4">
                   <CoverageBar request={request} />
+                  <div className="mt-auto flex items-center justify-between gap-3">
+                    <MetaChip icon={Users}>
+                      {t('requests.forPeopleShort', { count: request.peopleCount })}
+                    </MetaChip>
+                    <ArrowRight
+                      className="h-4 w-4 shrink-0 text-accent-blue transition group-hover:translate-x-0.5 motion-reduce:group-hover:translate-x-0"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
               </Link>
-            </li>
+            </Reveal>
           ))}
         </ul>
-      )}
+      </DataBlock>
     </div>
   );
 }

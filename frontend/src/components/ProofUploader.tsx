@@ -60,9 +60,9 @@ export function ProofUploader({ claimId, onDone }: { claimId: string; onDone?: (
   };
 
   return (
-    <div className="rounded-lg border border-navy/10 bg-ice/40 p-3">
-      <p className="text-sm font-medium text-navy">{t('proof.title')}</p>
-      <p className="mt-0.5 text-xs text-navy/60">{t('proof.hint')}</p>
+    <div className="rounded-control border border-line bg-surface-sunk p-4">
+      <p className="text-sm font-bold text-ink">{t('proof.title')}</p>
+      <p className="mt-0.5 text-xs leading-relaxed text-ink-soft">{t('proof.hint')}</p>
 
       <input
         ref={input}
@@ -79,12 +79,12 @@ export function ProofUploader({ claimId, onDone }: { claimId: string; onDone?: (
         <img
           src={preview}
           alt="The photo you are about to send as proof"
-          className="mt-3 h-40 w-full rounded-lg object-cover"
+          className="mt-3 h-40 w-full rounded-control object-cover"
         />
       ) : null}
 
       {localError ? (
-        <p role="alert" className="mt-3 text-sm font-medium text-urgency-critical">
+        <p role="alert" className="mt-3 text-sm font-semibold text-accent-red">
           {localError}
         </p>
       ) : null}

@@ -15,6 +15,7 @@ import { useCreateRequest } from '../hooks/useApi.js';
 import { Button } from '../components/Button.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
 import { Field, inputClass } from '../components/Field.jsx';
+import { PageHeader } from '../components/PageHeader.jsx';
 import { URGENCY_STYLE, useUrgencyLabel } from '../components/UrgencyChip.jsx';
 import { useCatalogNames } from '../hooks/useCatalogNames.js';
 import { useToast } from '../components/ToastProvider.jsx';
@@ -65,11 +66,13 @@ export default function NewRequestPage() {
   };
 
   return (
-    <div className="mx-auto max-w-xl">
-      <h1 className="text-xl font-bold text-navy">{t('newRequest.title')}</h1>
-      <p className="mt-1 text-sm text-navy/60">{t('newRequest.lead')}</p>
+    <div className="mx-auto max-w-2xl space-y-6">
+      <PageHeader title={t('newRequest.title')} lead={t('newRequest.lead')} />
 
-      <form onSubmit={onSubmit} className="mt-6 space-y-5">
+      <form
+        onSubmit={onSubmit}
+        className="space-y-5 rounded-card border border-line bg-surface p-5 shadow-card sm:p-6"
+      >
         <Field label={t('newRequest.whatDoYouNeed')} hint={t('newRequest.sizeHint')}>
           {({ id }) => (
             <select
@@ -90,7 +93,7 @@ export default function NewRequestPage() {
           )}
         </Field>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-2 sm:items-end">
           <Field label={t('newRequest.howMany')} error={qtyError}>
             {({ id, describedBy }) => (
               <input
@@ -131,8 +134,8 @@ export default function NewRequestPage() {
         </div>
 
         <fieldset>
-          <legend className="text-sm font-medium text-navy">{t('newRequest.howUrgent')}</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <legend className="text-sm font-bold text-ink">{t('newRequest.howUrgent')}</legend>
+          <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {URGENCIES.map((level) => {
               const style = URGENCY_STYLE[level];
               const Icon = style.icon;
@@ -140,10 +143,10 @@ export default function NewRequestPage() {
               return (
                 <label
                   key={level}
-                  className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm font-semibold transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-amber ${
+                  className={`flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-control border px-3 py-2.5 text-sm font-bold transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-blue ${
                     selected
-                      ? 'border-amber bg-amber/10 text-navy'
-                      : 'border-navy/20 bg-white text-navy/60'
+                      ? 'border-amber bg-amber/15 text-ink shadow-[0_2px_10px_rgb(245_165_36_/_0.25)]'
+                      : 'border-line bg-surface text-ink-soft hover:border-accent-blue/40 hover:text-ink'
                   }`}
                 >
                   <input

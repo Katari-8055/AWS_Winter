@@ -18,7 +18,7 @@ import { Skeleton } from './Skeleton.jsx';
 
 function ProofProblem({ children }: { children: string }) {
   return (
-    <div className="flex h-44 flex-col items-center justify-center gap-2 rounded-lg bg-navy/5 px-4 text-center text-sm text-navy/50">
+    <div className="flex h-44 flex-col items-center justify-center gap-2 rounded-control border border-line bg-surface-sunk px-4 text-center text-sm text-ink-soft">
       <ImageOff className="h-6 w-6" aria-hidden="true" />
       {children}
     </div>
@@ -48,12 +48,14 @@ export function ProofPhoto({ claimId }: { claimId: string }) {
       <img
         src={data.url}
         alt={`Proof of delivery for claim ${claimId}`}
+        loading="lazy"
+        decoding="async"
         onError={() => {
           setBroken(true);
         }}
-        className="h-44 w-full rounded-lg object-cover"
+        className="h-44 w-full rounded-control border border-line bg-surface-sunk object-cover"
       />
-      <figcaption className="mt-1 text-[11px] text-navy/50">
+      <figcaption className="mt-1 text-[11px] text-ink-soft">
         Uploaded by the volunteer at handover.
       </figcaption>
     </figure>

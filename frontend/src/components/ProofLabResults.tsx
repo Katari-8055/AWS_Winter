@@ -27,19 +27,19 @@ function Figure({
   icon: typeof Zap;
 }) {
   const style = {
-    good: 'border-emerald-500/30 bg-emerald-50 text-emerald-900',
-    blocked: 'border-amber/40 bg-amber/10 text-navy',
-    bad: 'border-urgency-critical/30 bg-red-50 text-red-900',
-    plain: 'border-navy/10 bg-white text-navy',
+    good: 'border-accent-green/25 bg-accent-green/8 text-accent-green',
+    blocked: 'border-amber/40 bg-amber/12 text-[#8a5200]',
+    bad: 'border-accent-red/25 bg-accent-red/8 text-accent-red',
+    plain: 'border-line bg-surface text-ink',
   }[tone];
 
   return (
-    <div className={`rounded-xl border p-4 ${style}`}>
-      <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide opacity-80">
+    <div className={`rounded-card border p-4 shadow-card ${style}`}>
+      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide opacity-80">
         <Icon className="h-4 w-4" aria-hidden="true" />
         {label}
       </div>
-      <p className="mt-1 text-3xl font-bold tabular-nums">{value}</p>
+      <p className="mt-1.5 text-3xl font-extrabold tabular-nums">{value}</p>
     </div>
   );
 }
@@ -57,7 +57,7 @@ export function ProofLabResults({
 
   return (
     <section aria-labelledby="lab-results" className="space-y-4">
-      <h3 id="lab-results" className="text-base font-semibold text-navy">
+      <h3 id="lab-results" className="text-lg font-extrabold tracking-tight text-ink">
         What the server did
       </h3>
 
@@ -89,7 +89,7 @@ export function ProofLabResults({
       </div>
 
       {delta === undefined ? null : (
-        <p className="rounded-lg border border-navy/10 bg-ice/60 p-3 text-sm text-navy">
+        <p className="rounded-control border border-line bg-surface-sunk p-3.5 text-sm text-ink">
           Double-bookings prevented went from{' '}
           <strong className="tabular-nums">{statsBefore?.conflictsPrevented}</strong> to{' '}
           <strong className="tabular-nums">{statsAfter?.conflictsPrevented}</strong>, up{' '}
@@ -98,20 +98,20 @@ export function ProofLabResults({
       )}
 
       {result.errors > 0 ? (
-        <p className="rounded-lg border border-urgency-critical/30 bg-red-50 p-3 text-sm text-red-900">
+        <p className="rounded-control border border-accent-red/25 bg-accent-red/8 p-3.5 text-sm font-semibold text-accent-red">
           {result.errors} request{result.errors === 1 ? '' : 's'} did not reach the server. Those
           are network failures, not refusals, and they are counted separately above.
         </p>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-navy/10 bg-white">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto rounded-card border border-line bg-surface shadow-card">
+        <table className="w-full min-w-[40rem] text-left text-sm">
           <caption className="sr-only">
             Every claim attempt, in the order it was issued, with the server&apos;s answer.
           </caption>
-          <thead className="bg-ice/70 text-xs uppercase tracking-wide text-navy/70">
+          <thead className="bg-surface-sunk text-xs uppercase tracking-wide text-ink-soft">
             <tr>
-              <th scope="col" className="px-3 py-2 font-semibold">
+              <th scope="col" className="px-3 py-2 font-bold">
                 #
               </th>
               <th scope="col" className="px-3 py-2 font-semibold">
@@ -128,19 +128,19 @@ export function ProofLabResults({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-navy/5">
+          <tbody className="divide-y divide-line">
             {result.attempts.map((a) => (
               <tr key={a.claimId}>
-                <td className="px-3 py-2 tabular-nums text-navy/60">{a.index}</td>
+                <td className="px-3 py-2 tabular-nums text-ink-soft">{a.index}</td>
                 <td className="px-3 py-2">
                   {/* Icon AND word: never colour alone. */}
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
                       a.outcome === 'success'
-                        ? 'bg-emerald-100 text-emerald-900'
+                        ? 'bg-accent-green/10 text-accent-green'
                         : a.outcome === 'conflict'
-                          ? 'bg-amber/20 text-navy'
-                          : 'bg-red-100 text-red-900'
+                          ? 'bg-amber/20 text-[#8a5200]'
+                          : 'bg-accent-red/10 text-accent-red'
                     }`}
                   >
                     {a.outcome === 'success' ? (
@@ -157,16 +157,16 @@ export function ProofLabResults({
                         : 'Failed'}
                   </span>
                 </td>
-                <td className="px-3 py-2 tabular-nums text-navy/70">{a.status ?? '—'}</td>
-                <td className="px-3 py-2 text-navy/80">{a.message}</td>
-                <td className="px-3 py-2 text-right tabular-nums text-navy/70">{a.ms} ms</td>
+                <td className="px-3 py-2 tabular-nums text-ink-soft">{a.status ?? '—'}</td>
+                <td className="px-3 py-2 text-ink">{a.message}</td>
+                <td className="px-3 py-2 text-right tabular-nums text-ink-soft">{a.ms} ms</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <p className="text-xs text-navy/60">
+      <p className="text-xs leading-relaxed text-ink-soft">
         {result.attempts.length} claims fired together in {result.totalMs} ms. The browser opens a
         limited number of connections at once, so these are issued as fast as it can, not in the
         same instant - but each one is settled by its own database transaction, which is what

@@ -112,12 +112,30 @@ body {
   }
 }
 
-@keyframes wr-fall {
+/* Falls and drifts slightly right, the way snow does in still air. */
+@keyframes wr-ring {
   from {
-    transform: translate3d(0, -10%, 0);
+    stroke-dashoffset: var(--ring-len, 100);
   }
   to {
-    transform: translate3d(0, 110%, 0);
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes wr-fall {
+  from {
+    transform: translate3d(0, -12%, 0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    transform: translate3d(var(--drift, 18px), 112%, 0);
+    opacity: 0;
   }
 }
 
@@ -154,6 +172,21 @@ body {
   }
 }
 
+@keyframes wr-zoom {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+
+@keyframes wr-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .wr-rise {
   animation: wr-rise 420ms var(--ease-rise) both;
   animation-delay: var(--rise-delay, 0ms);
@@ -162,6 +195,11 @@ body {
 .wr-draw {
   stroke-dasharray: var(--draw-length, 1000);
   animation: wr-draw 1100ms var(--ease-rise) both;
+}
+
+/* A score ring, sweeping round to its value on first paint. */
+.wr-ring {
+  animation: wr-ring 900ms var(--ease-rise) both;
 }
 
 .wr-fall {
@@ -175,6 +213,36 @@ body {
 .wr-grow {
   transform-origin: left center;
   animation: wr-grow 700ms var(--ease-rise) both;
+}
+
+/* The hero photograph, breathing. 24s is slow enough to feel like weather. */
+.wr-zoom {
+  animation: wr-zoom 24s ease-in-out infinite alternate;
+}
+
+.wr-spin-slow {
+  animation: wr-spin-slow 40s linear infinite;
+}
+
+/*
+ * Fades an image's left edge into the page instead of ending on a hard line.
+ * --fade-stop is where it becomes fully opaque.
+ */
+.wr-fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 var(--fade-stop, 46%));
+  mask-image: linear-gradient(to right, transparent 0%, #000 var(--fade-stop, 46%));
+}
+
+/* Upwards: a band's lower edge dissolves into the card below it. */
+.wr-fade-bottom {
+  -webkit-mask-image: linear-gradient(to top, transparent 0%, #000 var(--fade-stop, 62%));
+  mask-image: linear-gradient(to top, transparent 0%, #000 var(--fade-stop, 62%));
+}
+
+/* The same, downwards: the top of the sidebar art dissolves into the navy. */
+.wr-fade-top {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 var(--fade-stop, 22%));
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 var(--fade-stop, 22%));
 }
 
 /* The soft shine that crosses a primary button. */
@@ -206,9 +274,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .wr-rise,
   .wr-draw,
+  .wr-ring,
   .wr-fall,
   .wr-pulse-ring,
   .wr-grow,
+  .wr-zoom,
+  .wr-spin-slow,
   .wr-shine::after,
   .wr-shine:hover::after {
     animation: none !important;
@@ -222,6 +293,10 @@ body {
 
   .wr-draw {
     stroke-dasharray: none;
+    stroke-dashoffset: 0;
+  }
+
+  .wr-ring {
     stroke-dashoffset: 0;
   }
 

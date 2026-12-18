@@ -1024,3 +1024,174 @@ Real output.
   names the board, the map and the KPIs, and the feed was already an exception.
 - **The activity and alert sentences stay English in both languages** - the Phase 7 gap,
   unchanged: the server composes them as finished prose.
+
+## Phase 7.5b - the winter photographs
+
+The two supplied images, refined and placed. Still UI only: no route, hook, mutation or
+business rule changed.
+
+### Refining
+
+`scratchpad/refine.py` (Pillow 13): 2x Lanczos upscale, a 0.45px Gaussian to take the
+JPEG grain off, then a gentle unsharp mask (r 1.4, 62%, threshold 3), saved as WebP.
+No crop, no recolour, no redraw - composition and palette are the originals.
+
+| Source  | In        | Out                                         |
+| ------- | --------- | ------------------------------------------- |
+| tent    | 1166x416  | `src/assets/winter-hero.webp` 2332x832, 119 KB  |
+| cabin   | 416x762   | `src/assets/winter-cabin.webp` 832x1524, 46 KB  |
+
+Imported through Vite so both ship content-hashed.
+
+### Placing
+
+- **Hero** - 260px tall, 22px radius, picture on the right at 62% width, `object-fit:
+  cover`, `object-position: right 60%`, left edge masked (`.wr-fade-left`, transparent to
+  solid at 46%) into a card background mixed to the image's own sky and snow
+  (`#dde8fb` → `#f4f8ff`), so there is no seam. Greeting and button are capped at 56% and
+  never reach the tent. Slow breathing zoom, scale 1 → 1.07 over 24s, alternating.
+- **Bottom banner** - the same picture at 46% width, `object-position: 22% 60%`, which
+  frames the pines and the small cabin, with the same soft fade.
+- **Sidebar** - the cabin, full width, 360px tall, `object-position: top`, its top 22%
+  dissolved into the navy (`.wr-fade-top`). Capped at `42vh` so a short laptop screen
+  keeps the navigation reachable.
+- **Narrow screens** - below `sm` the picture becomes a band across the top of the card
+  (`PhotoBand`, bottom-faded) and the words take the full width. At 390px the side-by-side
+  layout left the greeting about two inches wide.
+
+### Snow, and the rest of the motion
+
+- 12 droplets, 3-5px, 8-12s, each with its own delay and a 10-30px rightwards drift, fixed
+  positions so a re-render does not reshuffle the sky. Layered over the right 70% of the
+  hero, where white has something to show against. `pointer-events: none`.
+- Status card: a slowly rotating snowflake (40s) and two snow hills.
+- Map: shelter pins pulse - they are where the need is.
+- Progress bars grow on first paint (`CoverageBar`, the match-score factors).
+- Everything above is removed by `prefers-reduced-motion`, the infinite animations
+  included.
+
+### Deliberate deviation
+
+**The hero image loads eagerly, not lazily.** It is the largest element above the fold, so
+`loading="lazy"` would delay the one picture a visitor is actually waiting for. The
+sidebar cabin and the bottom banner, both below the fold, are lazy. All three are
+`decoding="async"` and decorative (`alt=""`, wrapper `aria-hidden`).
+
+### Still true
+
+The status card reports the weather SOURCE, deliveries in motion, open critical and the
+figures' timestamp. It is not a temperature card, because no endpoint exposes a
+temperature - only `POST /admin/weather/override` writes one.
+
+### Verification
+
+| Check                   | Result                                                               |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `npx tsc --noEmit`      | clean                                                                   |
+| `npm run lint`          | clean                                                                   |
+| frontend tests          | **10 files / 78 tests passed**                                          |
+| `npx playwright test`   | **6 passed (2.1 min)**                                                  |
+| `npm run build`         | built in 17.6s; both WebP assets emitted content-hashed                 |
+| Browser, real stack     | 1440 / 1024 / 390px against seeded sample data, **no console errors**   |
+| `npm run verify`        | typecheck + lint clean, frontend 78/78; backend **415/416** - see below |
+
+**The one backend failure was environmental, not a regression.**
+`test/seed.test.ts > can omit the lab fixtures entirely` timed out at 30s during the full
+run, which shared one DynamoDB Local container with a dev backend and the e2e table. Run
+on its own it passes in 6.8s (11/11 in that file). No backend file is touched by this
+work - `git status` lists only `frontend/`, `docs/PROGRESS.md` and the lockfile.
+
+## Phase 7.5c - the remaining nine screens
+
+The dashboard's design system carried across every screen that was still on the
+old styling. UI only: no route, hook, query, mutation or business rule changed.
+
+### What was built
+
+**Volunteer**
+
+- `MyDeliveriesPage` - each claim is a card with a sunk header strip (package
+  badge, bundle, collection centre, claim ref) and the hold countdown or trim
+  chip on the right. Body is a flex column so the Start journey button, the
+  proof uploader and the "waiting for the shelter" panel all sit on the card's
+  bottom edge whatever the step. Cards reveal in sequence.
+- `TaskCard` (7.5b) and the delivery-flow parts - `StepTracker`,
+  `ExpiryCountdown`, `ProofUploader`, `ProofPhoto` - were already on tokens.
+
+**Shelter**
+
+- `ShelterRequestsPage` - two-column card grid. Photo-free header strip with the
+  item, a translated status chip and the urgency chip; body carries the coverage
+  bar, a people chip and an arrow that slides on hover.
+- `ShelterRequestDetailPage` - the request as one card (header strip, status and
+  people chips, urgency), with the note, coverage bar, actions, the edit panel
+  and any error inside the body. Each active claim is its own card with a header
+  strip and a truck badge.
+- `NewRequestPage` - the form is now a card. The urgency radios are 44px-high
+  tiles that lift to amber with a soft shadow when chosen.
+
+**Centre**
+
+- `CentreStockPage` - the table lives in a card, horizontally scrollable below
+  32rem, rows highlight under the pointer, available is green and the shelf
+  total is the heaviest figure on the row. The adjustment form is a card with
+  its own header strip.
+- `CentreClaimsPage` - pickup cards with a header strip; an urgent one (5
+  minutes or less) takes a 2px orange ring instead of the old border tint.
+- `CentreLedgerPage` - one card per item, sticky-looking header with the current
+  balance, column heads from `sm` up, rows highlight on hover, deltas green up
+  and red down.
+
+**Everywhere else**
+
+- `LoginPage` - rebuilt as a split screen: navy panel with the snowfall, the
+  spinning flake chip, the app name and the cabin photograph at the foot; the
+  four demo accounts as wide rows with a tinted icon well on the right-hand
+  side. Below `lg` the navy panel becomes a banner with snow hills and the
+  accounts stack under it.
+- `ProofLabPage` - navy hero with snowfall and snow hills, so the one screen a
+  judge is pointed at opens with weight. `ProofLabResults` figures, the attempt
+  table and both callouts moved onto accent tones.
+- `HealthPage`, the 404 route, `ConfirmDialog`, `ErrorBoundary`,
+  `LanguageSwitcher`, `ToastProvider` and `VerifiedBadge` moved onto the tokens,
+  so nothing in the app still paints raw `emerald-*` / `navy/10` / `bg-white`.
+
+### Decisions
+
+- **`CoverageBar` no longer prints the status.** It rendered `request.status`
+  raw, which was (a) a duplicate of the translated chip both callers now show
+  directly above it and (b) the one string on those screens that stayed English
+  in Hindi. The bar keeps "N of M received".
+- **The new-request form stayed a `<form>` element.** Wrapping it in `Card` with
+  `as="form"` typechecks - JSX spread skips excess-property checks - but `Card`
+  does not forward `onSubmit`, so the form would silently never submit. The card
+  classes are on the form element instead.
+- **Claim cards are `<article>` inside `Reveal as="li"`,** never `li` inside
+  `li`, so the lists stay valid for a screen reader.
+
+### Verification
+
+| Check                 | Result                                                            |
+| --------------------- | ----------------------------------------------------------------- |
+| `npx tsc --noEmit`    | clean                                                             |
+| `npm run lint`        | clean                                                             |
+| `npx prettier --check`| all files already formatted                                       |
+| frontend tests        | **10 files / 78 tests passed**                                    |
+| `npx playwright test` | **6 passed (1.3 min)**                                            |
+| `npm run build`       | built in 8.25s                                                    |
+| Browser, real stack   | 12 screens at 1440 and 390px on seeded data, **no console errors** |
+| `npm run verify`      | **exit 0** - backend and frontend suites both green                |
+
+Unlike the 7.5b run, the full `verify` passed outright this time: the seed test that
+timed out before was contending for the shared DynamoDB Local container, not broken.
+
+### Known issues
+
+- `CentreClaimsPage` was screenshotted empty: the seeded demo has no claim in
+  CLAIMED, PICKED_UP or IN_TRANSIT, and raising one would have changed the
+  user's demo data. The card typechecks and mirrors the delivery card it was
+  built from, but it has not been seen against live data.
+- The admin map rendered grey in the headless screenshots (tile fetches), not in
+  a real browser.
+- `ShortagesTable` still scrolls sideways at 390px rather than becoming a card
+  list.

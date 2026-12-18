@@ -30,15 +30,15 @@ export function LanguageSwitcher({ tone = 'dark' }: { tone?: 'dark' | 'light' })
           icon: 'text-white/60',
         }
       : {
-          wrap: 'border-navy/15 bg-white',
+          wrap: 'border-line bg-surface',
           on: 'bg-amber text-navy',
-          off: 'text-navy/60 hover:text-navy focus-visible:outline-navy',
+          off: 'text-ink-soft hover:text-ink focus-visible:outline-accent-blue',
           icon: 'text-navy/40',
         };
 
   return (
     <div
-      className={`inline-flex items-center gap-1 rounded-lg border p-1 ${styles.wrap}`}
+      className={`inline-flex items-center gap-1 rounded-control border p-1 ${styles.wrap}`}
       role="group"
       aria-label={t('app.chooseLanguage')}
     >

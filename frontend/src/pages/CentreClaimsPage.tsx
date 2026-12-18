@@ -7,14 +7,18 @@
  * by the expiry sweep, so the oldest are shown first.
  */
 
-import { Clock, PackageCheck, Truck } from 'lucide-react';
+import { Clock, PackageCheck, Truck, User } from 'lucide-react';
 import type { Claim } from '../api/types.js';
 import { useAdvanceClaim, useClaims } from '../hooks/useApi.js';
 import { Button } from '../components/Button.jsx';
 import { EmptyState } from '../components/EmptyState.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
+import { PageHeader } from '../components/PageHeader.jsx';
 import { SkeletonList } from '../components/Skeleton.jsx';
 import { StepTracker } from '../components/StepTracker.jsx';
+import { DataBlock } from '../components/ui/DataBlock.jsx';
+import { IconBadge } from '../components/ui/IconBadge.jsx';
+import { Reveal } from '../components/ui/Reveal.jsx';
 import { useCatalogNames } from '../hooks/useCatalogNames.js';
 import { countOf } from '../lib/text.js';
 import { useToast } from '../components/ToastProvider.jsx';
@@ -32,23 +36,29 @@ function PickupCard({ claim }: { claim: Claim }) {
 
   return (
     <article
-      className={`rounded-xl border bg-white p-5 shadow-sm ${
-        urgent ? 'border-urgency-high/40' : 'border-navy/10'
+      className={`flex h-full flex-col overflow-hidden rounded-card bg-surface shadow-card ring-1 ${
+        urgent ? 'ring-2 ring-accent-orange/50' : 'ring-line'
       }`}
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-semibold text-navy">
-            {countOf(claim.qty, catalog.lower(claim.itemId))}
-          </h3>
-          <p className="text-sm text-navy/60">
-            Volunteer {claim.volunteerId} · claim {claim.claimId.slice(0, 8)}
-          </p>
+      <div className="flex items-start justify-between gap-3 border-b border-line bg-surface-sunk px-5 py-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <IconBadge icon={PackageCheck} tone={urgent ? 'orange' : 'blue'} size="sm" />
+          <div className="min-w-0">
+            <h3 className="font-bold leading-snug text-ink">
+              {countOf(claim.qty, catalog.lower(claim.itemId))}
+            </h3>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-soft">
+              <User className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {claim.volunteerId} · claim {claim.claimId.slice(0, 8)}
+            </p>
+          </div>
         </div>
         {claim.status === 'CLAIMED' ? (
           <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
-              urgent ? 'bg-urgency-high/10 text-urgency-high' : 'bg-navy/5 text-navy/60'
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+              urgent
+                ? 'bg-accent-orange/10 text-accent-orange'
+                : 'bg-accent-blue/10 text-accent-blue'
             }`}
           >
             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -57,42 +67,42 @@ function PickupCard({ claim }: { claim: Claim }) {
         ) : null}
       </div>
 
-      <div className="mt-4">
+      <div className="flex flex-1 flex-col gap-4 p-5">
         <StepTracker status={claim.status} />
-      </div>
 
-      {advance.isError ? <ErrorText className="mt-4" error={advance.error} /> : null}
+        {advance.isError ? <ErrorText error={advance.error} /> : null}
 
-      {claim.status === 'CLAIMED' ? (
-        <Button
-          className="mt-4 w-full"
-          busy={advance.isPending}
-          busyLabel="Confirming…"
-          onClick={() => {
-            advance.mutate(
-              { claimId: claim.claimId, status: 'PICKED_UP' },
-              {
-                onSuccess: () => {
-                  push(
-                    `Pickup confirmed. ${countOf(claim.qty, catalog.lower(claim.itemId))} left your centre.`,
-                    'success',
-                  );
+        {claim.status === 'CLAIMED' ? (
+          <Button
+            className="mt-auto w-full"
+            busy={advance.isPending}
+            busyLabel="Confirming…"
+            onClick={() => {
+              advance.mutate(
+                { claimId: claim.claimId, status: 'PICKED_UP' },
+                {
+                  onSuccess: () => {
+                    push(
+                      `Pickup confirmed. ${countOf(claim.qty, catalog.lower(claim.itemId))} left your centre.`,
+                      'success',
+                    );
+                  },
                 },
-              },
-            );
-          }}
-        >
-          <PackageCheck className="h-4 w-4" aria-hidden="true" />
-          Confirm pickup
-        </Button>
-      ) : (
-        <p className="mt-4 flex items-center gap-2 text-sm text-navy/60">
-          <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {claim.status === 'PICKED_UP'
-            ? 'Collected. The volunteer starts the journey next.'
-            : 'On its way to the shelter.'}
-        </p>
-      )}
+              );
+            }}
+          >
+            <PackageCheck className="h-4 w-4" aria-hidden="true" />
+            Confirm pickup
+          </Button>
+        ) : (
+          <p className="mt-auto flex items-center gap-2 rounded-control bg-app-from/70 px-3 py-2.5 text-sm font-semibold text-ink-soft">
+            <Truck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {claim.status === 'PICKED_UP'
+              ? 'Collected. The volunteer starts the journey next.'
+              : 'On its way to the shelter.'}
+          </p>
+        )}
+      </div>
     </article>
   );
 }
@@ -101,38 +111,38 @@ function PickupCard({ claim }: { claim: Claim }) {
 const INTERESTING: Claim['status'][] = ['CLAIMED', 'PICKED_UP', 'IN_TRANSIT'];
 
 export default function CentreClaimsPage() {
-  const { data, isPending, isError, error, refetch } = useClaims();
+  const query = useClaims();
 
-  const claims = (data?.claims ?? [])
+  const claims = (query.data?.claims ?? [])
     .filter((c) => INTERESTING.includes(c.status))
     .sort((a, b) => Date.parse(a.expiresAt) - Date.parse(b.expiresAt));
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-bold text-navy">Pickups</h1>
-        <p className="mt-1 text-sm text-navy/60">
-          Confirm a pickup when you hand the goods over. The soonest to expire are first.
-        </p>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title="Pickups"
+        lead="Confirm a pickup when you hand the goods over. The soonest to expire are first."
+      />
 
-      {isPending ? (
-        <SkeletonList count={2} label="Loading pickups" />
-      ) : isError ? (
-        <ErrorText error={error} onRetry={() => void refetch()} />
-      ) : claims.length === 0 ? (
-        <EmptyState icon={PackageCheck} title="Nothing waiting for collection">
-          When a volunteer claims a bundle from your centre, it appears here with its pickup window.
-        </EmptyState>
-      ) : (
-        <ul className="grid gap-4 md:grid-cols-2">
-          {claims.map((claim) => (
-            <li key={claim.claimId}>
+      <DataBlock
+        state={query}
+        skeleton={<SkeletonList count={2} label="Loading pickups" />}
+        isEmpty={claims.length === 0}
+        empty={
+          <EmptyState icon={PackageCheck} title="Nothing waiting for collection">
+            When a volunteer claims a bundle from your centre, it appears here with its pickup
+            window.
+          </EmptyState>
+        }
+      >
+        <ul className="grid gap-5 md:grid-cols-2">
+          {claims.map((claim, index) => (
+            <Reveal as="li" key={claim.claimId} index={index} className="min-w-0">
               <PickupCard claim={claim} />
-            </li>
+            </Reveal>
           ))}
         </ul>
-      )}
+      </DataBlock>
     </div>
   );
 }

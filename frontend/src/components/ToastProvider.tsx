@@ -30,9 +30,9 @@ export interface Toast {
 const TOAST_MS = 7_000;
 
 const TONE: Record<ToastTone, { icon: typeof Info; className: string }> = {
-  info: { icon: Info, className: 'border-navy/15 bg-white text-navy' },
-  success: { icon: CheckCircle2, className: 'border-emerald-500/30 bg-white text-navy' },
-  warning: { icon: AlertTriangle, className: 'border-urgency-high/40 bg-white text-navy' },
+  info: { icon: Info, className: 'border-line bg-surface text-ink' },
+  success: { icon: CheckCircle2, className: 'border-accent-green/35 bg-surface text-ink' },
+  warning: { icon: AlertTriangle, className: 'border-accent-orange/40 bg-surface text-ink' },
 };
 
 interface ToastState {
@@ -90,7 +90,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border p-3 shadow-lg ${className}`}
+              className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border p-3.5 shadow-lift ${className}`}
             >
               <Icon className="mt-0.5 h-5 w-5 shrink-0 text-amber" aria-hidden="true" />
               <p className="min-w-0 flex-1 text-sm">{toast.message}</p>

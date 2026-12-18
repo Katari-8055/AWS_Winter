@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
 import { LogOut, Snowflake } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { CabinArt } from './ui/WinterArt.jsx';
+import { CabinPhoto } from './ui/WinterPhoto.jsx';
 
 export interface NavItem {
   to: string;
@@ -42,7 +42,7 @@ export function Sidebar({
         </div>
       </div>
 
-      <nav aria-label={t('nav.sections')} className="mt-6 flex-1 px-4">
+      <nav aria-label={t('nav.sections')} className="mt-6 min-h-0 flex-1 overflow-y-auto px-4">
         <ul className="space-y-1">
           {items.map((item) => (
             <li key={item.to}>
@@ -92,7 +92,12 @@ export function Sidebar({
         </button>
       </div>
 
-      <CabinArt className="h-28 w-full shrink-0" />
+      {/*
+        The cabin, dissolving into the navy above it. It is given a share of
+        the rail rather than a fixed 360px, so a short laptop screen keeps the
+        navigation reachable instead of pushing it off the bottom.
+      */}
+      <CabinPhoto className="h-[360px] max-h-[42vh] shrink-0" />
     </div>
   );
 }

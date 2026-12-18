@@ -14,7 +14,7 @@ export function VerifiedBadge({ className = '' }: { className?: string }) {
   const { t } = useTranslation();
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-900 ${className}`}
+      className={`inline-flex items-center gap-1 rounded-full bg-accent-green/10 px-1.5 py-0.5 text-[11px] font-bold text-accent-green ${className}`}
       title={t('common.verifiedTitle')}
     >
       <BadgeCheck className="h-3 w-3" aria-hidden="true" />

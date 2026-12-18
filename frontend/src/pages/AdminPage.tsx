@@ -51,6 +51,7 @@ import { VerifyOrgsList } from '../components/VerifyOrgsList.jsx';
 import { WeatherControl } from '../components/WeatherControl.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { HeroBanner, HeroStatus } from '../components/HeroBanner.jsx';
+import { WinterBanner } from '../components/WinterBanner.jsx';
 import { ActivityTimeline } from '../components/ActivityTimeline.jsx';
 import { QuickActionTile } from '../components/QuickActionTile.jsx';
 import { Card, CardHeader } from '../components/ui/Card.jsx';
@@ -142,20 +143,25 @@ export default function AdminPage() {
   return (
     <div className="space-y-6">
       {/* ------------------------------------------------------------ hero */}
-      <Reveal>
-        <HeroBanner
-          greeting={greeting}
-          line={t('admin.lead')}
-          action={
-            <Link to="/proof-lab" className="inline-flex">
-              <Button>
-                <FlaskConical className="h-4 w-4" aria-hidden="true" />
-                {t('dash.openProofLab')}
-              </Button>
-            </Link>
-          }
-          aside={
-            stats.isPending || stats.isError ? undefined : (
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <Reveal className="min-w-0">
+          <HeroBanner
+            greeting={greeting}
+            line={t('admin.lead')}
+            action={
+              <Link to="/proof-lab" className="inline-flex">
+                <Button>
+                  <FlaskConical className="h-4 w-4" aria-hidden="true" />
+                  {t('dash.openProofLab')}
+                </Button>
+              </Link>
+            }
+          />
+        </Reveal>
+
+        <Reveal index={1} className="min-w-0">
+          <DataBlock state={stats} skeleton={<Skeleton className="h-full min-h-[200px] w-full" />}>
+            {stats.data ? (
               <HeroStatus
                 title={t('dash.statusTitle')}
                 rows={[
@@ -163,10 +169,7 @@ export default function AdminPage() {
                     label: t('dash.statusWeather'),
                     value: t(`dash.weather.${stats.data.weatherMode}`),
                   },
-                  {
-                    label: t('dash.statusInMotion'),
-                    value: String(inMotion.length),
-                  },
+                  { label: t('dash.statusInMotion'), value: String(inMotion.length) },
                   {
                     label: t('dash.statusCritical'),
                     value: String(stats.data.openCritical),
@@ -181,10 +184,10 @@ export default function AdminPage() {
                   },
                 ]}
               />
-            )
-          }
-        />
-      </Reveal>
+            ) : null}
+          </DataBlock>
+        </Reveal>
+      </div>
 
       {/* ------------------------------------------------------------ KPIs */}
       <DataBlock state={stats} skeleton={<SkeletonStats label={t('dash.loadingFigures')} />}>
@@ -451,16 +454,12 @@ export default function AdminPage() {
 
       {/* ----------------------------------------------------- the banner */}
       <Reveal>
-        <section className="relative overflow-hidden rounded-card border border-line bg-gradient-to-r from-app-from to-surface p-6 sm:p-7">
-          <div className="relative z-10 max-w-2xl">
-            <p className="inline-flex items-center gap-2 rounded-full bg-accent-blue/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-accent-blue">
-              <Snowflake className="h-3.5 w-3.5" aria-hidden="true" />
-              {t('dash.bannerTag')}
-            </p>
-            <h2 className="mt-3 text-xl font-extrabold text-ink">{t('dash.bannerTitle')}</h2>
-            <p className="mt-2 text-sm leading-relaxed text-ink-soft">{t('dash.bannerBody')}</p>
-          </div>
-        </section>
+        <WinterBanner
+          icon={Snowflake}
+          tag={t('dash.bannerTag')}
+          title={t('dash.bannerTitle')}
+          body={t('dash.bannerBody')}
+        />
       </Reveal>
 
       <ConfirmDialog

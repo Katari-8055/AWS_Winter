@@ -113,7 +113,8 @@
     "claimInstead": "Claim this one instead",
     "nothingElse": "Nothing else is open for you right now. The board refreshes every few seconds.",
     "whyThisMatchQ": "Why this match?",
-    "noBreakdown": "No breakdown was sent for this match."
+    "noBreakdown": "No breakdown was sent for this match.",
+    "pickUpHere": "Pick up here"
   },
   "factors": {
     "urgency": "Urgency",

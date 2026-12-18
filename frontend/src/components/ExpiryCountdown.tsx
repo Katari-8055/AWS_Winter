@@ -52,12 +52,12 @@ export function ExpiryCountdown({ expiresAt, now, className = '' }: ExpiryCountd
 
   return (
     <p
-      className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
         expired
-          ? 'bg-navy/10 text-navy/70'
+          ? 'bg-ink/8 text-ink-soft'
           : urgent
-            ? 'bg-urgency-critical/10 text-urgency-critical'
-            : 'bg-ice text-navy/80'
+            ? 'bg-accent-red/10 text-accent-red'
+            : 'bg-accent-blue/10 text-accent-blue'
       } ${className}`}
     >
       <AlarmClock className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,3 +1,4 @@
+import { Snowflake } from 'lucide-react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell.jsx';
 import { HOME_FOR, RequireAuth, RequireRole } from './auth/guards.jsx';
@@ -129,9 +130,14 @@ export default function App() {
       <Route
         path="*"
         element={
-          <div className="mx-auto max-w-md px-6 py-16 text-center">
-            <h1 className="text-lg font-semibold text-navy">That page does not exist</h1>
-            <p className="mt-2 text-sm text-navy/60">Check the address, or go back a step.</p>
+          <div className="mx-auto max-w-md px-6 py-20 text-center">
+            <Snowflake className="mx-auto h-10 w-10 text-accent-blue/50" aria-hidden="true" />
+            <h1 className="mt-4 text-xl font-extrabold tracking-tight text-ink">
+              That page does not exist
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-ink-soft">
+              Check the address, or go back a step.
+            </p>
           </div>
         }
       />

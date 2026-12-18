@@ -49,9 +49,9 @@ export function FactorBar({ factor }: { factor: ScoreFactor }) {
           max: factor.max,
           reason: factor.reason,
         })}
-        className="h-2 overflow-hidden rounded-full bg-navy/10"
+        className="h-2 overflow-hidden rounded-full bg-line"
       >
-        <div className="h-full rounded-full bg-amber" style={{ width: `${pct}%` }} />
+        <div className="wr-grow h-full rounded-full bg-accent-blue" style={{ width: `${pct}%` }} />
       </div>
       <p className="text-xs text-navy/60">{factor.reason}</p>
     </li>

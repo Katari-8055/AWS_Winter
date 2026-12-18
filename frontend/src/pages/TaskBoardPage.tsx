@@ -19,6 +19,8 @@ import { EmptyState } from '../components/EmptyState.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
 import { SkeletonList } from '../components/Skeleton.jsx';
 import { Button } from '../components/Button.jsx';
+import { PageHeader } from '../components/PageHeader.jsx';
+import { Reveal } from '../components/ui/Reveal.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { countOf } from '../lib/text.js';
 
@@ -196,39 +198,44 @@ export default function TaskBoardPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-navy">{t('board.title')}</h1>
-          <p className="mt-1 text-sm text-navy/60">{t('board.subtitle')}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            onClick={useMyLocation}
-            busy={locating}
-            busyLabel={t('board.locating')}
-          >
-            <MapPin className="h-4 w-4" aria-hidden="true" />
-            {t('board.useMyLocation')}
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() => void refetch()}
-            aria-label={t('board.refresh')}
-            title={t('board.refresh')}
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={t('board.title')}
+        lead={t('board.subtitle')}
+        action={
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              onClick={useMyLocation}
+              busy={locating}
+              busyLabel={t('board.locating')}
+            >
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+              {t('board.useMyLocation')}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void refetch()}
+              aria-label={t('board.refresh')}
+              title={t('board.refresh')}
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isFetching ? 'animate-spin motion-reduce:animate-none' : ''}`}
+                aria-hidden="true"
+              />
+            </Button>
+          </div>
+        }
+      />
 
-      {locationNote ? <p className="text-xs text-navy/60">{locationNote}</p> : null}
+      {locationNote ? (
+        <p className="inline-flex items-center gap-2 rounded-full bg-accent-blue/8 px-3 py-1.5 text-xs font-semibold text-accent-blue">
+          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+          {locationNote}
+        </p>
+      ) : null}
       {!location ? (
-        <p className="rounded-lg bg-white px-3 py-2 text-xs text-navy/60">
+        <p className="rounded-control border border-line bg-surface px-4 py-3 text-xs leading-relaxed text-ink-soft">
           {t('board.noLocation')}
         </p>
       ) : null}
@@ -242,9 +249,9 @@ export default function TaskBoardPage() {
           {t('board.emptyBody')}
         </EmptyState>
       ) : (
-        <ul className="grid gap-4 md:grid-cols-2">
-          {visible.map(({ task, outcome }) => (
-            <li key={keyOf(task)}>
+        <ul className="grid gap-5 md:grid-cols-2">
+          {visible.map(({ task, outcome }, index) => (
+            <Reveal as="li" key={keyOf(task)} index={index} className="min-w-0">
               <TaskCard
                 task={task}
                 onClaim={onClaim}
@@ -255,7 +262,7 @@ export default function TaskBoardPage() {
                 orgs={orgs}
                 {...(outcome ? { settled: outcome } : {})}
               />
-            </li>
+            </Reveal>
           ))}
         </ul>
       )}

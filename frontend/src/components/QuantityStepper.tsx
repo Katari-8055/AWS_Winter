@@ -14,6 +14,7 @@ export function QuantityStepper({
   label,
   unit,
   disabled = false,
+  compact = false,
 }: {
   value: number;
   min?: number;
@@ -22,6 +23,12 @@ export function QuantityStepper({
   label: string;
   unit: string;
   disabled?: boolean;
+  /**
+   * Drops the two pieces of helper text so the stepper can sit beside the
+   * action button. The same words stay on the control's own labels, so what a
+   * screen reader hears does not change.
+   */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
@@ -30,14 +37,14 @@ export function QuantityStepper({
 
   return (
     <div className="flex items-center gap-3">
-      <span className="text-sm font-medium text-navy/70">{label}</span>
-      <div className="flex items-center gap-1 rounded-lg border border-navy/20 bg-white p-1">
+      {compact ? null : <span className="text-sm font-semibold text-ink-soft">{label}</span>}
+      <div className="flex items-center gap-1 rounded-control border border-line bg-surface p-1">
         <button
           type="button"
           onClick={() => onChange(clamp(value - 1))}
           disabled={disabled || atMin}
           aria-label={t('stepper.fewer', { unit })}
-          className="rounded-md p-2 text-navy transition hover:bg-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-30"
+          className="flex h-10 w-10 items-center justify-center rounded-[10px] text-ink transition hover:bg-app-from focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue disabled:opacity-30"
         >
           <Minus className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -55,7 +62,7 @@ export function QuantityStepper({
             // An empty or half-typed field must not become NaN downstream.
             onChange(Number.isNaN(parsed) ? min : clamp(parsed));
           }}
-          className="w-16 border-0 bg-transparent text-center text-lg font-semibold tabular-nums text-navy focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          className="w-14 border-0 bg-transparent text-center text-lg font-extrabold tabular-nums text-ink focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         />
 
         <button
@@ -63,12 +70,14 @@ export function QuantityStepper({
           onClick={() => onChange(clamp(value + 1))}
           disabled={disabled || atMax}
           aria-label={t('stepper.more', { unit })}
-          className="rounded-md p-2 text-navy transition hover:bg-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-30"
+          className="flex h-10 w-10 items-center justify-center rounded-[10px] text-ink transition hover:bg-app-from focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue disabled:opacity-30"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-      <span className="text-xs text-navy/60">{t('stepper.ofAvailable', { count: max })}</span>
+      {compact ? null : (
+        <span className="text-xs text-ink-soft">{t('stepper.ofAvailable', { count: max })}</span>
+      )}
     </div>
   );
 }

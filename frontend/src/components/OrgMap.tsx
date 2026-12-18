@@ -21,10 +21,15 @@ import type { Claim, Org } from '../api/types.js';
  * breaks under a bundler. Inline SVG pins avoid the broken-image icon and let
  * centres and shelters be told apart by shape as well as colour.
  */
-function pin(fill: string, glyph: string): L.DivIcon {
+function pin(fill: string, glyph: string, pulse = false): L.DivIcon {
+  // The ring is a sibling behind the disc, so the glyph itself never moves.
+  const ring = pulse
+    ? `<span class="wr-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;background:${fill}"></span>`
+    : '';
+
   return L.divIcon({
     className: '',
-    html: `<span style="display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:#fff;font:600 11px/1 Inter,sans-serif;box-shadow:0 1px 4px rgba(11,31,51,.45);border:2px solid #fff">${glyph}</span>`,
+    html: `<span style="position:relative;display:block;width:26px;height:26px">${ring}<span style="position:relative;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:#fff;font:700 11px/1 'Plus Jakarta Sans Variable',Inter,sans-serif;box-shadow:0 1px 4px rgba(11,31,51,.45);border:2px solid #fff">${glyph}</span></span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
     popupAnchor: [0, -13],
@@ -32,7 +37,8 @@ function pin(fill: string, glyph: string): L.DivIcon {
 }
 
 const CENTRE_PIN = pin('#0B1F33', 'C');
-const SHELTER_PIN = pin('#F5A524', 'S');
+/* Shelters pulse: they are where the need is, and the eye should land there. */
+const SHELTER_PIN = pin('#F5A524', 'S', true);
 
 /** Keeps every pin in view when the data arrives or changes. */
 function FitToPins({ points }: { points: [number, number][] }) {
@@ -81,7 +87,7 @@ export function OrgMap({ orgs, activeClaims = [], shelterOfRequest }: OrgMapProp
 
   if (visible.length === 0) {
     return (
-      <div className="flex h-80 items-center justify-center rounded-xl border border-navy/10 bg-ice/50 text-sm text-navy/60">
+      <div className="flex h-80 items-center justify-center rounded-control border border-line bg-app-from/60 text-sm text-ink-soft">
         No organisations to show yet.
       </div>
     );
@@ -89,7 +95,7 @@ export function OrgMap({ orgs, activeClaims = [], shelterOfRequest }: OrgMapProp
 
   return (
     <div>
-      <div className="h-80 overflow-hidden rounded-xl border border-navy/10 sm:h-96">
+      <div className="h-80 overflow-hidden rounded-control border border-line sm:h-96">
         <MapContainer
           center={[visible[0]?.lat ?? 28.61, visible[0]?.lng ?? 77.21]}
           zoom={12}
@@ -136,9 +142,9 @@ export function OrgMap({ orgs, activeClaims = [], shelterOfRequest }: OrgMapProp
         </MapContainer>
       </div>
 
-      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-navy/60">
+      <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-full bg-navy" aria-hidden="true" />
+          <span className="inline-block h-3 w-3 rounded-full bg-ink" aria-hidden="true" />
           Donation centre
         </span>
         <span className="inline-flex items-center gap-1.5">
@@ -148,7 +154,7 @@ export function OrgMap({ orgs, activeClaims = [], shelterOfRequest }: OrgMapProp
         {routes.length > 0 ? <span>{routes.length} delivery in progress</span> : null}
         <span>Sample data. Proof Lab sites are not shown.</span>
         {tilesFailed ? (
-          <span className="font-semibold text-urgency-high">
+          <span className="font-semibold text-accent-orange">
             Map tiles could not load - the pins are still accurate.
           </span>
         ) : null}
