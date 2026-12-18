@@ -10,6 +10,12 @@ export const LOCAL_DDB_ENDPOINT = 'http://localhost:8000';
 /** Published, deliberately useless. Rejected when APP_ENV=aws. */
 export const DEFAULT_SIGNING_SECRET = 'local-dev-only-not-a-secret';
 
+/**
+ * The demo-token default. Published in this repo, so anyone can sign a token
+ * with it: allowed locally (with a warning at startup), refused everywhere else.
+ */
+export const DEFAULT_DEMO_JWT_SECRET = 'local-dev-only-not-a-secret';
+
 const schema = z
   .object({
     APP_ENV: z.enum(['local', 'aws']).default('local'),
@@ -19,7 +25,8 @@ const schema = z
     AWS_REGION: z.string().min(1).default('ap-south-1'),
     DDB_ENDPOINT: z.url().optional(),
     CORS_ORIGIN: z.string().default('http://localhost:5173'),
-    DEMO_JWT_SECRET: z.string().min(8).default('local-dev-only-not-a-secret'),
+    /** Optional in the schema so a missing value can be told apart from the default. */
+    DEMO_JWT_SECRET: z.string().min(8).optional(),
     /** How long a CLAIMED claim is held before the expiry job can reclaim it. Demo: 120. */
     CLAIM_TTL_SECONDS: z.coerce.number().int().positive().max(86_400).default(900),
     /**
@@ -51,7 +58,8 @@ const schema = z
     /** How long a CRITICAL/HIGH request may sit uncovered before admins are told. Demo: 2. */
     SHORTAGE_WAIT_MINUTES: z.coerce.number().int().positive().max(10_080).default(2),
     /** POST /admin/reset-demo is 404 unless this is explicitly on. */
-    ALLOW_DEMO_RESET: z.stringbool().default(false),
+    // Default depends on APP_ENV (see transform): on locally, off on AWS.
+    ALLOW_DEMO_RESET: z.stringbool().optional(),
   })
   .superRefine((cfg, ctx) => {
     // A deploy must never be able to point at someone's laptop.
@@ -64,6 +72,19 @@ const schema = z
     }
     // The local default is a published non-secret. Shipping it would let anyone
     // mint an upload URL for any key.
+    // Pre-flight BLOCKER 1: a token signed with the published default was
+    // accepted as admin. Off-local the secret must be real, or startup fails.
+    if (
+      cfg.APP_ENV !== 'local' &&
+      (!cfg.DEMO_JWT_SECRET || cfg.DEMO_JWT_SECRET === DEFAULT_DEMO_JWT_SECRET)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DEMO_JWT_SECRET'],
+        message:
+          'DEMO_JWT_SECRET must be set to a real secret (not the published default) when APP_ENV is not local',
+      });
+    }
     if (cfg.APP_ENV === 'aws' && cfg.STORAGE_SIGNING_SECRET === DEFAULT_SIGNING_SECRET) {
       ctx.addIssue({
         code: 'custom',
@@ -76,6 +97,11 @@ const schema = z
   .transform((cfg) => ({
     ...cfg,
     DDB_ENDPOINT: cfg.APP_ENV === 'local' ? (cfg.DDB_ENDPOINT ?? LOCAL_DDB_ENDPOINT) : undefined,
+    // Only reachable with the default when APP_ENV=local (refined above).
+    DEMO_JWT_SECRET: cfg.DEMO_JWT_SECRET ?? DEFAULT_DEMO_JWT_SECRET,
+    // Locally `npm run dev` loads no .env, so the admin reset must work by default.
+    // On AWS this endpoint deletes every row: opting in stays explicit.
+    ALLOW_DEMO_RESET: cfg.ALLOW_DEMO_RESET ?? cfg.APP_ENV === 'local',
   }));
 
 export type Config = z.infer<typeof schema>;

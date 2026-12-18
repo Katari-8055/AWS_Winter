@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppDeps } from '../deps.js';
-import { assertOwnOrg, principalOf, requireOwnOrgId, requireRole } from '../plugins/auth.js';
+import { assertOwnNamedOrg, principalOf, requireOwnOrgId, requireRole } from '../plugins/auth.js';
 import { idSchema, urgencySchema } from '../../core/schemas.js';
 import { sendError } from '../errors.js';
 import * as k from '../../core/keys.js';
@@ -97,7 +97,7 @@ export async function requestRoutes(app: FastifyInstance, deps: AppDeps): Promis
       const principal = principalOf(request);
       const shelterId = parsed.data.shelterId ?? requireOwnOrgId(principal);
       try {
-        assertOwnOrg(principal, shelterId);
+        assertOwnNamedOrg(principal, shelterId, 'shelter');
       } catch (err) {
         return sendError(reply, err);
       }

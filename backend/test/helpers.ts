@@ -86,7 +86,7 @@ import { ulidIdGen } from '../src/adapters/local/ulid-id-gen.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { IdGen } from '../src/ports/id-gen.js';
 import type { Metrics } from '../src/ports/metrics.js';
-import type { Principal, Role } from '../src/ports/auth.js';
+import type { Auth, Principal, Role } from '../src/ports/auth.js';
 import type { Notifier, OutboundNotification } from '../src/ports/notifier.js';
 import type { Storage } from '../src/ports/storage.js';
 import type { WeatherSource } from '../src/ports/weather.js';
@@ -145,7 +145,8 @@ export function makeTestStorage(tag: string, clock: Clock): LocalStorage {
 
 export interface TestApp {
   app: FastifyInstance;
-  auth: DemoAuth;
+  /** DemoAuth locally; the external stand-in when env is 'aws' (never demo there). */
+  auth: Auth;
   metrics: RecordingMetrics;
   notifier: RecordingNotifier;
   storage: LocalStorage;
@@ -175,8 +176,15 @@ export async function makeTestApp(options: {
   weather?: WeatherSource;
   shortageWaitMinutes?: number;
   allowDemoReset?: boolean;
+  /** Capture request logs (level info) instead of silencing them. */
+  logStream?: NodeJS.WritableStream;
 }): Promise<TestApp> {
-  const auth = makeDemoAuth({ secret: TEST_JWT_SECRET });
+  // APP_ENV=aws must never see the demo verifier (buildApp refuses it), so an
+  // aws-mode test app gets the RS256 stand-in for Cognito instead.
+  const demo: DemoAuth | undefined =
+    options.env === 'aws' ? undefined : makeDemoAuth({ secret: TEST_JWT_SECRET });
+  const external = demo ? undefined : makeExternalTestAuth();
+  const auth: Auth = demo ?? external!.auth;
   const metrics = new RecordingMetrics();
   const clock = options.clock ?? systemClock;
   const idGen = options.idGen ?? ulidIdGen;
@@ -212,10 +220,12 @@ export async function makeTestApp(options: {
       setWeatherOverride: (area, tempC) => mockWeather.setOverride(area, tempC),
       jobLog: (message) => jobLogs.push(message),
     },
-    logLevel: 'silent',
+    logLevel: options.logStream ? 'info' : 'silent',
+    ...(options.logStream ? { logStream: options.logStream } : {}),
   });
 
-  const tokenFor = (principal: Principal) => auth.issueDemoToken(principal);
+  const tokenFor = (principal: Principal) =>
+    demo ? demo.issueDemoToken(principal) : external!.issue(principal);
 
   const authHeader = async (userId: string, role: Role, orgId?: string) => ({
     authorization: `Bearer ${await tokenFor({ userId, role, ...(orgId ? { orgId } : {}) })}`,
@@ -325,4 +335,52 @@ export async function assertStockSane(db: DynamoDb, centreId: string, itemId: st
   expect(stock.available, 'available must never go negative').toBeGreaterThanOrEqual(0);
   expect(stock.reserved, 'reserved must never go negative').toBeGreaterThanOrEqual(0);
   return stock;
+}
+
+/* -------------------------------------------- Phase 7.6: external verifier */
+
+import { SignJWT, generateKeyPair, jwtVerify } from 'jose';
+
+const EXTERNAL_ISSUER = 'test-external-idp';
+
+/**
+ * A stand-in for Cognito: RS256 tokens from a key pair only this test holds.
+ * Used wherever a test needs APP_ENV=aws, so the demo verifier never appears
+ * there. A token signed with any HS256 secret is refused by construction.
+ */
+export function makeExternalTestAuth(): {
+  auth: Auth;
+  issue: (principal: Principal) => Promise<string>;
+} {
+  const keys = generateKeyPair('RS256');
+  const auth: Auth = {
+    kind: 'external',
+    async verify(token: string): Promise<Principal> {
+      const { publicKey } = await keys;
+      try {
+        const { payload } = await jwtVerify(token, publicKey, {
+          algorithms: ['RS256'],
+          issuer: EXTERNAL_ISSUER,
+        });
+        const role = payload.role as Role;
+        if (!payload.sub || !role) throw new Error('incomplete token');
+        return {
+          userId: payload.sub,
+          role,
+          ...(typeof payload.orgId === 'string' ? { orgId: payload.orgId } : {}),
+        };
+      } catch {
+        throw new Error('Invalid token');
+      }
+    },
+  };
+  const issue = async (principal: Principal): Promise<string> =>
+    new SignJWT({ role: principal.role, ...(principal.orgId ? { orgId: principal.orgId } : {}) })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setSubject(principal.userId)
+      .setIssuer(EXTERNAL_ISSUER)
+      .setIssuedAt()
+      .setExpirationTime('1h')
+      .sign((await keys).privateKey);
+  return { auth, issue };
 }

@@ -35,6 +35,7 @@ export interface DemoAuthOptions {
 }
 
 export class DemoAuth implements Auth {
+  readonly kind = 'demo' as const;
   private readonly key: Uint8Array;
   private readonly ttlSeconds: number;
 

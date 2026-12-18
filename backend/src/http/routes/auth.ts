@@ -9,14 +9,19 @@ const bodySchema = z.object({ userId: idSchema });
 
 export async function authRoutes(app: FastifyInstance, deps: AppDeps): Promise<void> {
   /**
-   * Demo login. Exists ONLY in the local environment: on AWS it answers 404 so
-   * the endpoint does not even advertise itself. Cognito replaces it there.
+   * Demo login. Registered ONLY in the local environment: on AWS the route does
+   * not exist at all (Fastify's own 404). Cognito replaces it there.
    */
-  app.post('/auth/demo-login', async (request, reply) => {
-    if (deps.env !== 'local') {
-      return reply.code(404).send({ error: 'NOT_FOUND', message: 'Not found.' });
-    }
+  if (deps.env === 'local') registerDemoLogin(app, deps);
 
+  /** Who the bearer token says you are. Useful for the frontend on reload. */
+  app.get('/auth/me', { preHandler: [app.authenticate] }, async (request) => {
+    return { ...request.principal, sampleData: true };
+  });
+}
+
+function registerDemoLogin(app: FastifyInstance, deps: AppDeps): void {
+  app.post('/auth/demo-login', async (request, reply) => {
     const parsed = bodySchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'INVALID_INPUT', message: 'userId is required.' });
@@ -60,10 +65,5 @@ export async function authRoutes(app: FastifyInstance, deps: AppDeps): Promise<v
       },
       sampleData: true,
     });
-  });
-
-  /** Who the bearer token says you are. Useful for the frontend on reload. */
-  app.get('/auth/me', { preHandler: [app.authenticate] }, async (request) => {
-    return { ...request.principal, sampleData: true };
   });
 }

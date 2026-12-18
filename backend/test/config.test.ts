@@ -44,6 +44,7 @@ describe('config', () => {
       AWS_REGION: 'ap-south-1',
       // AWS also demands a real signing secret; see the test below.
       STORAGE_SIGNING_SECRET: 'a-real-secret-from-secrets-manager',
+      DEMO_JWT_SECRET: 'a-real-demo-secret-not-the-default',
     });
     expect(cfg.DDB_ENDPOINT).toBeUndefined();
   });
@@ -97,18 +98,22 @@ describe('config', () => {
     expect(cfg.SHORTAGE_WAIT_MINUTES).toBe(2);
   });
 
-  it('defaults ALLOW_DEMO_RESET to off, everywhere', () => {
-    // This endpoint deletes every row. Opting in is deliberate, both locally
-    // and on AWS; there is no environment where it is on by default.
-    expect(loadConfig(localEnv).ALLOW_DEMO_RESET).toBe(false);
-    expect(loadConfig({}).ALLOW_DEMO_RESET).toBe(false);
-    expect(
-      loadConfig({
-        APP_ENV: 'aws',
-        AWS_REGION: 'ap-south-1',
-        STORAGE_SIGNING_SECRET: 'a-real-secret-from-secrets-manager',
-      }).ALLOW_DEMO_RESET,
-    ).toBe(false);
+  it('defaults ALLOW_DEMO_RESET to on locally and off on AWS (Phase 7.6, Q3)', () => {
+    // This endpoint deletes every row. On AWS opting in stays deliberate. Locally
+    // it is on by default, because nothing loads .env under `npm run dev` and the
+    // admin "Reset demo data" button answered 404 there (pre-flight S4).
+    const aws = {
+      APP_ENV: 'aws',
+      AWS_REGION: 'ap-south-1',
+      STORAGE_SIGNING_SECRET: 'a-real-secret-from-secrets-manager',
+      DEMO_JWT_SECRET: 'a-real-demo-secret-not-the-default',
+    };
+    expect(loadConfig(localEnv).ALLOW_DEMO_RESET).toBe(true);
+    expect(loadConfig({}).ALLOW_DEMO_RESET).toBe(true);
+    expect(loadConfig(aws).ALLOW_DEMO_RESET).toBe(false);
+    // An explicit value always wins, in both directions.
+    expect(loadConfig({ ...localEnv, ALLOW_DEMO_RESET: 'false' }).ALLOW_DEMO_RESET).toBe(false);
+    expect(loadConfig({ ...aws, ALLOW_DEMO_RESET: 'true' }).ALLOW_DEMO_RESET).toBe(true);
   });
 
   it('reads the boolean flags from the strings a .env file actually holds', () => {

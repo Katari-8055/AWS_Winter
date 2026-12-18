@@ -8,6 +8,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import type { Auth, Principal, Role } from '../../ports/auth.js';
+import { DomainError } from '../../core/errors.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -95,4 +96,26 @@ export function requireOwnOrgId(principal: Principal): string {
     throw err;
   }
   return principal.orgId;
+}
+
+/**
+ * Ownership of an org the caller NAMED by id (docs/AUTH_MATRIX.md).
+ *
+ * Another org's resource answers 404, never 403: "that exists but is not yours"
+ * is itself the leak (AGENTS.md rule 11). Another org and a non-existent one get
+ * the identical answer. Admins pass. Wrong ROLE is still 403, via requireRole,
+ * because that is about the actor and reveals nothing about the row.
+ */
+// No details echoed: the body for another org and a missing one is byte-identical.
+export function assertOwnNamedOrg(
+  principal: Principal,
+  orgId: string,
+  kind: 'centre' | 'shelter',
+): void {
+  if (principal.role === 'admin') return;
+  if (principal.orgId !== orgId) {
+    throw kind === 'centre'
+      ? new DomainError('CENTRE_NOT_FOUND', 'No such centre.')
+      : new DomainError('SHELTER_NOT_FOUND', 'No such shelter.');
+  }
 }

@@ -47,15 +47,17 @@ describe('authorization', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it('a centre cannot write ANOTHER centre stock', async () => {
+  // Phase 7.6 (docs/AUTH_MATRIX.md): another org's resource addressed by id is a
+  // 404, never a 403, so a stranger learns nothing about what exists.
+  it('a centre cannot write ANOTHER centre stock (404, no existence leak)', async () => {
     const res = await t.app.inject({
       method: 'POST',
       url: '/centre/stock',
       headers: await t.authHeader('centre-demo', 'centre', 'centre-north'),
       payload: { itemId: 'BLANKET', delta: 10, centreId: 'centre-south' },
     });
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error).toBe('FORBIDDEN');
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error).toBe('CENTRE_NOT_FOUND');
   });
 
   it('a centre cannot read ANOTHER centre stock or ledger', async () => {
@@ -70,8 +72,26 @@ describe('authorization', () => {
       url: '/centre/ledger?centreId=centre-south',
       headers: header,
     });
-    expect(stock.statusCode).toBe(403);
-    expect(ledger.statusCode).toBe(403);
+    expect(stock.statusCode).toBe(404);
+    expect(ledger.statusCode).toBe(404);
+    expect(stock.json().error).toBe('CENTRE_NOT_FOUND');
+    expect(ledger.json().error).toBe('CENTRE_NOT_FOUND');
+  });
+
+  it('another centre and a centre that does not exist get the identical answer', async () => {
+    const header = await t.authHeader('centre-demo', 'centre', 'centre-north');
+    const other = await t.app.inject({
+      method: 'GET',
+      url: '/centre/stock?centreId=centre-south',
+      headers: header,
+    });
+    const ghost = await t.app.inject({
+      method: 'GET',
+      url: '/centre/stock?centreId=centre-does-not-exist',
+      headers: header,
+    });
+    expect(ghost.statusCode).toBe(other.statusCode);
+    expect(ghost.json()).toEqual(other.json());
   });
 
   it('a shelter cannot raise a request for another shelter', async () => {
@@ -87,7 +107,8 @@ describe('authorization', () => {
         shelterId: 'shelter-b',
       },
     });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error).toBe('SHELTER_NOT_FOUND');
   });
 
   it('a shelter sees only its own requests', async () => {

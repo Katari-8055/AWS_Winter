@@ -49,7 +49,10 @@ npm run reset        # wipe the table and reseed
 ```
 
 No `.env` is needed for a local run - `backend/src/config.ts` defaults `APP_ENV=local`
-and `DDB_ENDPOINT=http://localhost:8000`. Copy `.env.example` to `.env` to override.
+and `DDB_ENDPOINT=http://localhost:8000`, and locally turns on the admin "Reset demo data"
+button (`ALLOW_DEMO_RESET`, off by default on AWS). Nothing reads a `.env` file:
+`.env.example` documents every variable, and you override one by setting it in your
+shell before `npm run dev`.
 
 ### Language
 

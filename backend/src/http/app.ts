@@ -16,18 +16,90 @@ import { publicRoutes } from './routes/public.js';
 import { adminRoutes } from './routes/admin.js';
 import { labRoutes } from './routes/lab.js';
 
+export interface RegisteredRoute {
+  method: string;
+  url: string;
+}
+
 export interface BuildAppOptions {
   deps: AppDeps;
   corsOrigins?: string[];
   logLevel?: string;
+  /**
+   * Called once per method+path as routes register. Lets a test enumerate the
+   * real route table (docs/AUTH_MATRIX.md is checked against it).
+   */
+  onRoute?: (route: RegisteredRoute) => void;
+  /** Where request logs go (default stdout). Tests capture them to assert redaction. */
+  logStream?: NodeJS.WritableStream;
+}
+
+/**
+ * Query params that are credentials: a local signed URL's signature, any
+ * token, and the parts of an S3 presigned URL that grant access.
+ */
+const SECRET_QUERY_PARAMS = new Set([
+  'signature',
+  'token',
+  'x-amz-signature',
+  'x-amz-credential',
+  'x-amz-security-token',
+]);
+
+/** A request URL safe to log: secret query values become [REDACTED] (pre-flight N4). */
+export function redactUrl(url: string): string {
+  const q = url.indexOf('?');
+  if (q === -1) return url;
+  const params = new URLSearchParams(url.slice(q + 1));
+  let redacted = false;
+  for (const key of [...new Set(params.keys())]) {
+    if (SECRET_QUERY_PARAMS.has(key.toLowerCase())) {
+      params.set(key, '[REDACTED]');
+      redacted = true;
+    }
+  }
+  return redacted ? `${url.slice(0, q)}?${params.toString()}` : url;
 }
 
 export async function buildApp(options: BuildAppOptions): Promise<FastifyInstance> {
+  // Pre-flight BLOCKER 1, second line of defence: whatever the composition root
+  // did, an AWS build never verifies demo (shared-secret) tokens.
+  if (options.deps.env !== 'local' && options.deps.auth.kind === 'demo') {
+    throw new Error('Refusing to build the app: demo token verifier with APP_ENV=aws.');
+  }
+
   const app = Fastify({
-    logger: { level: options.logLevel ?? 'info' },
+    logger: {
+      level: options.logLevel ?? 'info',
+      ...(options.logStream ? { stream: options.logStream } : {}),
+      serializers: {
+        // Fastify's default request serializer, with the URL redacted.
+        req: (req: {
+          method: string;
+          url: string;
+          host?: string;
+          ip?: string;
+          socket?: { remotePort?: number };
+        }) => ({
+          method: req.method,
+          url: redactUrl(req.url),
+          host: req.host,
+          remoteAddress: req.ip,
+          remotePort: req.socket?.remotePort,
+        }),
+      },
+    },
     // Trust the proxy so client IPs survive API Gateway / CloudFront in the AWS phase.
     trustProxy: true,
   });
+
+  if (options.onRoute) {
+    const report = options.onRoute;
+    app.addHook('onRoute', (route) => {
+      const methods = Array.isArray(route.method) ? route.method : [route.method];
+      for (const method of methods) report({ method, url: route.url });
+    });
+  }
 
   await app.register(cors, {
     origin: options.corsOrigins ?? true,

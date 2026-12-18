@@ -25,6 +25,7 @@ import {
   type Condition,
   type Db,
   type DbItem,
+  type GetOptions,
   type Key,
   type Mutation,
   type QueryResult,
@@ -124,8 +125,16 @@ export class DynamoDb implements Db {
     this.doc.destroy();
   }
 
-  async get<T = DbItem>(key: Key): Promise<T | undefined> {
-    const res = await this.doc.send(new GetCommand({ TableName: this.tableName, Key: key }));
+  async get<T = DbItem>(key: Key, options: GetOptions = {}): Promise<T | undefined> {
+    const res = await this.doc.send(
+      new GetCommand({
+        TableName: this.tableName,
+        Key: key,
+        // Default true: see GetOptions. DynamoDB Local ignores the flag (it is
+        // always consistent); real DynamoDB does not.
+        ConsistentRead: options.consistent !== false,
+      }),
+    );
     return res.Item as T | undefined;
   }
 
@@ -194,6 +203,10 @@ export class DynamoDb implements Db {
   }
 
   async query<T = DbItem>(spec: QuerySpec): Promise<QueryResult<T>> {
+    if (spec.index && spec.consistent) {
+      // AWS would reject this at runtime; failing here keeps the mistake local.
+      throw new Error(`A consistent read is not possible on ${spec.index}: GSIs are eventually consistent.`);
+    }
     const pkAttr = spec.index ? `${spec.index}PK` : 'PK';
     const skAttr = spec.index ? `${spec.index}SK` : 'SK';
 
@@ -237,6 +250,7 @@ export class DynamoDb implements Db {
         ExpressionAttributeNames: b.attrNames(),
         ExpressionAttributeValues: b.attrValues(),
         ...(spec.limit ? { Limit: spec.limit } : {}),
+        ...(spec.consistent ? { ConsistentRead: true } : {}),
         ScanIndexForward: spec.ascending !== false,
         ...(spec.startKey ? { ExclusiveStartKey: spec.startKey } : {}),
       }),

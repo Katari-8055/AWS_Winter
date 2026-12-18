@@ -3,7 +3,7 @@ import { makeDynamoDb } from '../adapters/local/db.js';
 import { systemClock } from '../adapters/local/system-clock.js';
 import { ulidIdGen } from '../adapters/local/ulid-id-gen.js';
 import { noopMetrics } from '../adapters/local/noop-metrics.js';
-import { makeDemoAuth } from '../adapters/local/demo-auth.js';
+import { composeAuth } from './compose-auth.js';
 import { makeLocalNotifier } from '../adapters/local/notifier.js';
 import { makeLocalStorage } from '../adapters/local/storage.js';
 import { makeMockWeather, MockWeather } from '../adapters/local/mock-weather.js';
@@ -67,7 +67,9 @@ async function main(): Promise<void> {
     clock: systemClock,
     idGen: ulidIdGen,
     metrics: noopMetrics,
-    auth: makeDemoAuth({ secret: cfg.DEMO_JWT_SECRET }),
+    // Pre-flight BLOCKER 1: the verifier follows APP_ENV. On AWS this throws
+    // until the Phase 8 Cognito adapter is passed in as `aws`.
+    auth: composeAuth(cfg, { warn: (m) => console.warn(m) }),
     notifier: makeLocalNotifier({ db, clock: systemClock, idGen: ulidIdGen }),
     storage,
     // The local adapter serves the bytes; the S3 adapter will not.

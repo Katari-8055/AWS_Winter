@@ -18,3 +18,10 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Environment files and deploy artefacts (Phase 7.6). .env.example stays tracked.
+.env.production
+.env.aws
+.env.*.local
+.aws-sam/
+samconfig.local.toml

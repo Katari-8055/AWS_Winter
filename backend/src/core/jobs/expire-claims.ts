@@ -77,7 +77,39 @@ export async function expireClaims(
 
 type ExpireOutcome = 'expired' | 'raced' | 'no-request';
 
-async function expireOne(deps: JobDeps, claim: Claim, nowIso: string): Promise<ExpireOutcome> {
+/** How many times a pinned expiry may re-read and retry before leaving it to the next sweep. */
+const MAX_EXPIRY_RETRIES = 3;
+
+/**
+ * GSI3 only NOMINATES a claim; the index is eventually consistent and its copy
+ * of `qty` may predate a trim. What gets written is always built from the
+ * base-table row, read consistently, and pinned on its status and qty. If that
+ * write is rejected, read again and rebuild; never resend an old quantity.
+ */
+async function expireOne(
+  deps: JobDeps,
+  candidate: Claim,
+  nowIso: string,
+): Promise<ExpireOutcome> {
+  for (let attempt = 0; ; attempt++) {
+    const row = await deps.db.get(k.claimKey(candidate.claimId));
+    if (!row) return 'raced';
+    const claim = rowToClaim(row);
+    // Picked up, trimmed to zero or already expired: correct outcome, not an error.
+    if (claim.status !== 'CLAIMED' || claim.expiresAt > nowIso) return 'raced';
+
+    const outcome = await tryExpire(deps, claim, nowIso);
+    if (outcome !== 'conflict') return outcome;
+    // Still contended after the retries: the next sweep picks it up.
+    if (attempt >= MAX_EXPIRY_RETRIES) return 'raced';
+  }
+}
+
+async function tryExpire(
+  deps: JobDeps,
+  claim: Claim,
+  nowIso: string,
+): Promise<'expired' | 'conflict' | 'no-request'> {
   const requestRow = await deps.db.get(k.requestKey(claim.requestId));
   if (!requestRow) return 'no-request';
   const request = rowToRequest(requestRow);
@@ -101,8 +133,16 @@ async function expireOne(deps: JobDeps, claim: Claim, nowIso: string): Promise<E
         set: { status: 'EXPIRED' },
         remove: [...k.CLAIM_GSI3_ATTRS],
       },
-      // The one line that makes expiry and pickup mutually exclusive.
-      condition: { op: 'eq', path: 'status', value: 'CLAIMED' },
+      // Status makes expiry and pickup mutually exclusive. Qty (BLOCKER 2) stops a
+      // partial trim that landed after our read from being returned twice: the
+      // stock and `remaining` legs below move exactly this many units.
+      condition: {
+        op: 'and',
+        conditions: [
+          { op: 'eq', path: 'status', value: 'CLAIMED' },
+          { op: 'eq', path: 'qty', value: claim.qty },
+        ],
+      },
     },
     {
       kind: 'update',
@@ -137,7 +177,7 @@ async function expireOne(deps: JobDeps, claim: Claim, nowIso: string): Promise<E
     // the centre handed the goods over, or a reconcile trimmed it to zero.
     if (err instanceof ConditionFailedError || err instanceof TransactionConflictError) {
       deps.metrics.count('ClaimExpiryRaced', 1);
-      return 'raced';
+      return 'conflict';
     }
     throw err;
   }

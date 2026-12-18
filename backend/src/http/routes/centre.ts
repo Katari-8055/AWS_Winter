@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppDeps } from '../deps.js';
-import { assertOwnOrg, principalOf, requireOwnOrgId, requireRole } from '../plugins/auth.js';
+import { assertOwnNamedOrg, principalOf, requireOwnOrgId, requireRole } from '../plugins/auth.js';
 import { idSchema } from '../../core/schemas.js';
 import { sendError } from '../errors.js';
 import * as k from '../../core/keys.js';
@@ -39,7 +39,7 @@ export async function centreRoutes(app: FastifyInstance, deps: AppDeps): Promise
       const centreId = parsed.data.centreId ?? requireOwnOrgId(principal);
 
       try {
-        assertOwnOrg(principal, centreId);
+        assertOwnNamedOrg(principal, centreId, 'centre');
       } catch (err) {
         return sendError(reply, err);
       }
@@ -86,7 +86,7 @@ export async function centreRoutes(app: FastifyInstance, deps: AppDeps): Promise
           .send({ error: 'INVALID_INPUT', message: 'centreId is required for this account.' });
       }
       try {
-        assertOwnOrg(principal, centreId);
+        assertOwnNamedOrg(principal, centreId, 'centre');
       } catch (err) {
         return sendError(reply, err);
       }
@@ -121,7 +121,7 @@ export async function centreRoutes(app: FastifyInstance, deps: AppDeps): Promise
           .send({ error: 'INVALID_INPUT', message: 'centreId is required for this account.' });
       }
       try {
-        assertOwnOrg(principal, centreId);
+        assertOwnNamedOrg(principal, centreId, 'centre');
       } catch (err) {
         return sendError(reply, err);
       }

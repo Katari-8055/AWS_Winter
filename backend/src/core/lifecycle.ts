@@ -16,6 +16,7 @@ import type { Clock } from '../ports/clock.js';
 import {
   ConditionFailedError,
   TransactionConflictError,
+  type Condition,
   type Db,
   type TransactOp,
 } from '../ports/db.js';
@@ -173,6 +174,24 @@ async function assertProof(
   return proofKey;
 }
 
+/**
+ * The claim leg's guard: the status we are leaving AND the quantity we read.
+ *
+ * Pre-flight BLOCKER 2. A partial trim leaves a claim in the same status with a
+ * smaller qty; pinning status alone let a transition move stock (or count a
+ * confirmation) by the quantity it read BEFORE the trim. With qty pinned too,
+ * that write is rejected and advanceClaim re-reads and rebuilds from the truth.
+ */
+function pinned(claim: Claim, status: ClaimStatus): Condition {
+  return {
+    op: 'and',
+    conditions: [
+      { op: 'eq', path: 'status', value: status },
+      { op: 'eq', path: 'qty', value: claim.qty },
+    ],
+  };
+}
+
 /** The ops for one transition. Named per target so the stock rules stay visible. */
 function opsFor(
   to: ClaimStatus,
@@ -195,7 +214,7 @@ function opsFor(
             // would pick up a claim that is already on a bicycle.
             remove: [...k.CLAIM_GSI3_ATTRS],
           },
-          condition: { op: 'eq', path: 'status', value: 'CLAIMED' },
+          condition: pinned(claim, 'CLAIMED'),
         },
         {
           kind: 'update',
@@ -224,7 +243,7 @@ function opsFor(
           kind: 'update',
           key: k.claimKey(claim.claimId),
           mutation: { set: { status: 'IN_TRANSIT' } },
-          condition: { op: 'eq', path: 'status', value: 'PICKED_UP' },
+          condition: pinned(claim, 'PICKED_UP'),
         },
       ];
 
@@ -236,7 +255,7 @@ function opsFor(
           kind: 'update',
           key: k.claimKey(claim.claimId),
           mutation: { set: { status: 'DELIVERED', proofKey, deliveredAt: ts } },
-          condition: { op: 'eq', path: 'status', value: 'IN_TRANSIT' },
+          condition: pinned(claim, 'IN_TRANSIT'),
         },
       ];
 
@@ -248,7 +267,7 @@ function opsFor(
           kind: 'update',
           key: k.claimKey(claim.claimId),
           mutation: { set: { status: 'CONFIRMED', confirmedAt: ts } },
-          condition: { op: 'eq', path: 'status', value: 'DELIVERED' },
+          condition: pinned(claim, 'DELIVERED'),
         },
         {
           kind: 'update',
@@ -302,6 +321,7 @@ async function explainFailure(
   db: Db,
   input: AdvanceClaimInput,
   err: unknown,
+  expectedFrom: ClaimStatus,
 ): Promise<AdvanceClaimOutcome> {
   if (!(err instanceof ConditionFailedError) && !(err instanceof TransactionConflictError)) {
     throw err;
@@ -310,6 +330,15 @@ async function explainFailure(
   const fresh = await loadClaimAndRequest(db, input.claimId);
   if (fresh.claim.status === input.to) {
     return { ...fresh, replay: true };
+  }
+  if (fresh.claim.status === expectedFrom) {
+    // Still eligible, but every retry lost to another writer. Saying "invalid
+    // transition" here would be false; the honest answer is "try again".
+    throw new DomainError(
+      'TRANSACTION_CONFLICT',
+      'This delivery is changing too fast to update safely. Please try again.',
+      { claimId: input.claimId, status: fresh.claim.status, to: input.to },
+    );
   }
   throw new DomainError(
     'INVALID_TRANSITION',
@@ -367,42 +396,57 @@ export async function advanceClaim(
 
   const ts = clock.nowIso();
   const ledgerId = idGen.next();
-  const ops = opsFor(input.to, claim, ledgerId, ts, proofKey);
-
   const sleep = deps.sleep ?? defaultSleep;
 
+  // What the transaction is built from. Replaced by a fresh read whenever the
+  // pinned condition shows the claim moved under us (BLOCKER 2): the quantity
+  // that goes into the write is always one we have just read, never an old one.
+  let current = { claim, request };
+
   for (let attempt = 0; ; attempt++) {
+    const ops = opsFor(input.to, current.claim, ledgerId, ts, proofKey);
     try {
       await db.transactWrite(ops);
       break;
     } catch (err) {
-      // The row was busy. The transaction is conditional on the status we read,
-      // so replaying it is safe: it either lands or turns into the case below.
-      if (err instanceof TransactionConflictError && attempt < MAX_LIFECYCLE_RETRIES) {
-        await sleep(RETRY_BASE_MS * 2 ** attempt);
-        continue;
+      const retryable =
+        err instanceof TransactionConflictError || err instanceof ConditionFailedError;
+      if (!retryable || attempt >= MAX_LIFECYCLE_RETRIES) {
+        // Always throws, or returns the replay outcome when someone else already
+        // made this transition for us.
+        return await explainFailure(db, input, err, rule.from);
       }
-      // Always throws, or returns the replay outcome when someone else already
-      // made this transition for us.
-      return await explainFailure(db, input, err);
+      if (err instanceof TransactionConflictError) {
+        // Busy row, nothing known to have changed: back off and try again.
+        await sleep(RETRY_BASE_MS * 2 ** attempt);
+      }
+      const fresh = await loadClaimAndRequest(db, input.claimId);
+      if (fresh.claim.status !== rule.from) {
+        // Moved on (expired, picked up, trimmed to zero) or already where we
+        // wanted it: no retry can help, so answer with the truth.
+        return await explainFailure(db, input, err, rule.from);
+      }
+      // Same status, different quantity (a partial trim landed): rebuild.
+      current = fresh;
     }
   }
 
+  const done = current.claim;
   const updated: Claim = {
-    ...claim,
+    ...done,
     status: input.to,
     ...(proofKey ? { proofKey, deliveredAt: ts } : {}),
     ...(input.to === 'CONFIRMED' ? { confirmedAt: ts } : {}),
   };
   const updatedRequest: Request =
     input.to === 'CONFIRMED'
-      ? { ...request, confirmedQty: request.confirmedQty + claim.qty }
-      : request;
+      ? { ...current.request, confirmedQty: current.request.confirmedQty + done.qty }
+      : current.request;
 
-  const names = await loadNames(db, claim, request);
-  const entry = activityFor(input.to, names, claim.qty);
+  const names = await loadNames(db, done, current.request);
+  const entry = activityFor(input.to, names, done.qty);
   if (entry) {
-    await writeActivity(deps, entry.text, entry.type, claim.lab === true);
+    await writeActivity(deps, entry.text, entry.type, done.lab === true);
   }
 
   return { claim: updated, request: updatedRequest, replay: false };

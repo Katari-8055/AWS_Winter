@@ -55,6 +55,20 @@ export interface QuerySpec {
   /** Default true (ascending). False reads newest-first for time-ordered sort keys. */
   ascending?: boolean;
   startKey?: Record<string, unknown>;
+  /**
+   * Strongly consistent read. Base table only: DynamoDB offers no consistent
+   * reads on a global secondary index, and the adapter refuses the combination.
+   */
+  consistent?: boolean;
+}
+
+export interface GetOptions {
+  /**
+   * Default TRUE. Real DynamoDB defaults GetItem to eventually consistent, and
+   * almost every get here feeds a conditional write (pre-flight BLOCKER 2).
+   * Opt out only for a read that decides nothing.
+   */
+  consistent?: boolean;
 }
 
 export interface QueryResult<T = DbItem> {
@@ -104,7 +118,8 @@ export class TransactionConflictError extends Error {
 }
 
 export interface Db {
-  get<T = DbItem>(key: Key): Promise<T | undefined>;
+  /** Strongly consistent unless `{ consistent: false }` is passed. */
+  get<T = DbItem>(key: Key, options?: GetOptions): Promise<T | undefined>;
   put(item: DbItem, condition?: Condition): Promise<void>;
   update(key: Key, mutation: Mutation, condition?: Condition): Promise<void>;
   delete(key: Key, condition?: Condition): Promise<void>;

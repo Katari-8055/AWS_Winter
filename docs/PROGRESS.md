@@ -1481,3 +1481,119 @@ What was built (frontend only, no API change):
   changes; not screenshotted there.
 - New translations are machine-quality, like the rest of Phase 7.8.
 - E2E suite not re-run for this change (no spec asserts on the card text).
+
+## Phase 7.6 (pre-flight) - blockers fixed before Phase 8
+
+The brief called this "Phase 7.6". The heading carries "(pre-flight)" so that it is not
+confused with the earlier "Phase 7.6 - admin" entry above. It answers
+`docs/PREFLIGHT_REPORT.md`, whose original verdict was NOT READY. Every finding and its
+status is listed in `docs/BUGS.md`. No new features and no AWS commands. Each fix was
+written as a failing test first. The failing output is quoted in PREFLIGHT_REPORT.md §0.
+
+### What was fixed
+
+- **B1, forgeable tokens on AWS.**
+  - `http/compose-auth.ts` chooses the token verifier from `APP_ENV`. Locally it is the
+    demo HS256 verifier, which warns when it uses the published default secret.
+  - On AWS it requires an injected external verifier, and refuses to start without one or
+    when handed the demo one.
+  - `buildApp` also refuses a demo verifier when `APP_ENV` is not local.
+  - `POST /auth/demo-login` is not registered on AWS.
+  - `config.ts` fails at startup when `APP_ENV` is not local and `DEMO_JWT_SECRET` is
+    missing or equals `local-dev-only-not-a-secret`.
+  - The `Auth` port gained `kind: 'demo' | 'external'`.
+- **B3, stale or unpinned stock moves.**
+  - On the Db port, `get` is strongly consistent by default, with an opt-out.
+  - A base-table `query` can ask for a consistent read. A consistent read on a GSI is
+    refused instead of failing at runtime on AWS.
+  - Every lifecycle transition pins `status AND qty` in the transaction (`pinned()`), and
+    so does expiry.
+  - When a pinned write fails, the code re-reads and retries, at most 3 times. It never
+    re-applies the old quantity.
+- **S2, Proof Lab reset.**
+  - The stock read is consistent.
+  - The stock write is conditional on `lab = true` and on the `available` and `reserved`
+    values that were read.
+  - Each claim delete is conditional on the status that was read.
+  - It retries when it hits a conflict, or when GSI2 lags behind the stock row.
+  - It refuses to send more than 100 operations in one transaction.
+- **S3, existence leak.** Another centre or shelter, named by id in the query or body,
+  now gets 404 `CENTRE_NOT_FOUND` / `SHELTER_NOT_FOUND`. The response body is
+  byte-identical to the one for an org that does not exist. Before, it got 403.
+- **B2, sign-off artefacts.**
+  - `docs/AUTH_MATRIX.md` lists all 33 routes for 5 callers, as 44 probe rows.
+  - `test/auth-matrix.test.ts` compares Fastify's real route table with the matrix, fires
+    every row as every caller, and checks that on AWS only the 2 local-only rows are
+    absent.
+  - It was mutation-checked by removing a role guard and by adding an unlisted route.
+    Both made the test fail, and both mutations were reverted.
+  - `docs/BUGS.md` was created.
+- **S4, demo reset.** `ALLOW_DEMO_RESET` now defaults to true when `APP_ENV=local` and to
+  false on AWS. `.env.example` sets it to true. The README no longer claims that a `.env`
+  file is loaded, because nothing loads one.
+- **S9.** i18next went from 24 to 26.7.2. react-i18next 15.7.4 accepts it, so it was not
+  upgraded.
+- **S10.** `.gitignore` now ignores `.env.production`, `.env.aws`, `.env.*.local`,
+  `.aws-sam/` and `samconfig.local.toml`.
+- **N4.** Request logs redact `signature`, `token` and S3 `X-Amz-Signature`,
+  `X-Amz-Credential` and `X-Amz-Security-Token` (`redactUrl` in `http/app.ts`).
+
+### Key decisions
+
+- On AWS the app **refuses to start** until Phase 8 injects a Cognito verifier. Tests use
+  an RS256 stand-in (`makeExternalTestAuth`) as the external verifier.
+- `/lab/reset` stays open to **admin and volunteer**, because the volunteer Proof Lab page
+  resets the lab. The matrix documents this as a deliberate exception. The write is
+  limited to lab rows by its conditions.
+- A real `DEMO_JWT_SECRET` is required on AWS, even though the demo verifier is never used
+  there. This was requested in the brief.
+- Wrong role gets 403. Another org's resource, addressed by id, gets 404. A route that
+  acts on the caller's own org gets 403 for the wrong role.
+- **Existing tests changed by policy, not weakened:**
+  - `authz.test.ts`: 4 assertions changed from 403 to 404 to follow the rule above, and 1
+    test was added (another org and a missing org get identical bodies).
+  - `config.test.ts`: "defaults ALLOW_DEMO_RESET to off, everywhere" became "on locally,
+    off on AWS". It still checks that an explicit value wins in both directions.
+  - Two AWS fixtures in `config.test.ts` gained a real `DEMO_JWT_SECRET`.
+
+### Verification
+
+| Check                                  | Result                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run verify`                       | exit 0: typecheck ×3, e2e typecheck, lint; **backend 41 files / 462 passed**, **frontend 14 files / 118 passed**, 0 skipped |
+| Playwright E2E                         | 6 passed                                                                                     |
+| 20 parallel claims ×5 invocations      | 25/25 rounds `201=1 409=19 other=0`                                                          |
+| Stock races (standalone)               | 8/8, 4 races × interleaved + concurrent × 20 rounds = 160 rounds, books checked each round   |
+| Auth matrix mutation check             | both mutations failed the test; reverted; 4/4 pass                                           |
+| `npm audit --omit=dev`                 | **0 vulnerabilities** (was 1 moderate, i18next)                                              |
+| `npm audit` (incl. dev)                | 3 dev-only (2 critical, 1 moderate: vitest/tinypool); `npm ls vitest --omit=dev` is empty   |
+
+### Still open, deferred to Phase 8
+
+- **S5:** `CORS_ORIGIN` still defaults to `http://localhost:5173` and is not rejected on
+  AWS. Set it to the real CloudFront origin and make config refuse the default.
+- **S6:** the weather override lives in process memory, and `WEATHER_MODE` defaults to
+  `mock` on AWS. On Lambda an override reaches only one warm instance. It needs to be
+  stored in DynamoDB.
+- **S7:** the proof photo magic-byte check exists only in the local storage adapter. The
+  S3 adapter needs a content-length-range (presigned POST) and a ranged-GET type sniff.
+- **S11:** there is no AWS wiring yet. That means no Cognito verifier or frontend client,
+  no S3, SNS or EMF adapters, no Lambda handler, and no EventBridge job handlers. `server.ts`
+  still builds local storage and node-cron. `composeAuth` is the seam for Cognito.
+
+### Other open items (accepted, not Phase 8 blockers)
+
+- **S1:** `npm run seed` on a table that holds claims breaks rule 8. Use `npm run reset`
+  instead.
+- **S8:** the task board does unbounded `REQ_ALL` reads per poll, and two admin views fan
+  out one query per request.
+- **N1–N3, N5–N8:** see `docs/BUGS.md`.
+
+### Known issues
+
+- Check A1 still fails until this change is committed and tagged `v1.1-local`. The tag is
+  left to the owner.
+- The C6 re-check was done through Fastify inject against real DynamoDB Local. The
+  live-server browser walkthrough was not repeated.
+- Running the stock-race suite inside the full `verify` takes about 25 minutes, because
+  every test file shares one DynamoDB Local. On its own it takes about 11.5 minutes.

@@ -7,6 +7,7 @@ export type DomainErrorCode =
   | 'REQUEST_NOT_FOUND'
   | 'CLAIM_NOT_FOUND'
   | 'CENTRE_NOT_FOUND'
+  | 'SHELTER_NOT_FOUND'
   | 'STOCK_NOT_FOUND'
   | 'ITEM_NOT_FOUND'
   /** The claim is not in a state this transition can leave from. */
