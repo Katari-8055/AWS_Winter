@@ -25,3 +25,5 @@ playwright/.cache/
 .env.*.local
 .aws-sam/
 samconfig.local.toml
+# Phase 9: sam deploy's saved answers hold the alert email. Template: samconfig.toml.example
+samconfig.toml

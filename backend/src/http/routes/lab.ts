@@ -72,14 +72,16 @@ export async function labRoutes(app: FastifyInstance, deps: AppDeps): Promise<vo
   /**
    * Phase 8 fallback: the burst, server-side (POST /admin/lab/burst).
    *
-   * Admin only, no input. Fires the 20 Proof Lab claims inside this one process
+   * Admin and volunteer (Phase 9: the Proof Lab page uses it on AWS, so a judge
+   * never sees Lambda-throttling 503s; same callers as /lab/reset), no input.
+   * Fires the 20 Proof Lab claims inside this one process
    * with Promise.all, through the unchanged createClaim, AS THE LAB VOLUNTEER
    * (found by its lab flag; on AWS the `lab-runner` Cognito user). Use it when
    * the account's Lambda concurrency quota is too low for the browser burst.
    */
   app.post(
     '/admin/lab/burst',
-    { preHandler: [app.authenticate, requireRole('admin')] },
+    { preHandler: [app.authenticate, requireRole('admin', 'volunteer')] },
     async (request, reply) => {
       try {
         const volunteerId = await findLabVolunteerId(deps.db);

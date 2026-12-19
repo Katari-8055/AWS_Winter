@@ -114,3 +114,22 @@ describe('S6: weather on AWS', () => {
     );
   });
 });
+
+describe('Phase 9: AWS_REGION on AWS', () => {
+  it('refuses to start on AWS without AWS_REGION (no hardcoded region)', () => {
+    expect(() => loadConfig(without('AWS_REGION'))).toThrow(/AWS_REGION/);
+  });
+
+  it('uses the AWS_REGION it is given', () => {
+    const cfg = loadConfig({
+      ...AWS_ENV,
+      AWS_REGION: 'ap-southeast-2',
+      COGNITO_USER_POOL_ID: 'ap-southeast-2_AbCdEf123',
+    });
+    expect(cfg.AWS_REGION).toBe('ap-southeast-2');
+  });
+
+  it('still has a region locally with no env at all (DynamoDB Local ignores it)', () => {
+    expect(loadConfig({ APP_ENV: 'local' }).AWS_REGION).toMatch(/^[a-z]{2}-/);
+  });
+});

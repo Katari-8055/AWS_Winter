@@ -25,6 +25,7 @@
     "seed:aws": "tsx --env-file=.env.aws scripts/seed-aws.ts",
     "reset:aws": "tsx --env-file=.env.aws scripts/reset-aws.ts",
     "proof-lab:aws": "tsx --env-file=.env.aws scripts/proof-lab-aws.ts",
+    "smoke:aws": "tsx --env-file=.env.aws scripts/smoke-aws.ts",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint .",

@@ -24,7 +24,12 @@ import {
   findAnyClaim,
   outputsToEnvFiles,
   parseEnvFile,
+  regionFromSamconfig,
+  resolveRegion,
 } from '../../scripts/lib/aws-ops.js';
+import { checksumParams, formatTally } from '../../scripts/lib/live-api.js';
+import { createS3Client, makeS3Storage } from '../src/adapters/aws/storage.js';
+import { FakeClock } from '../src/adapters/local/fake-clock.js';
 import { resetDemoData } from '../src/core/seed.js';
 import type { DynamoDb } from '../src/adapters/local/db.js';
 import { makeTestApp, makeTestDb, type TestApp } from './helpers.js';
@@ -242,5 +247,73 @@ describe('outputsToEnvFiles', () => {
 
   it('refuses outputs from some other stack', () => {
     expect(() => outputsToEnvFiles({ ApiUrl: 'x' }, {}, () => 's')).toThrow(/UserPoolId/);
+  });
+});
+
+/* -------------------------------------------- region (Phase 9: no ap-south-1) */
+
+describe('resolveRegion', () => {
+  const SAMCONFIG = [
+    'version = 0.1',
+    '[default.deploy.parameters]',
+    'stack_name = "winterrelief"',
+    'region = "ap-southeast-2"',
+    '[default.global.parameters]',
+    'region = "ap-southeast-2"',
+  ].join('\n');
+
+  it('reads the deploy region from samconfig.toml', () => {
+    expect(regionFromSamconfig(SAMCONFIG)).toBe('ap-southeast-2');
+    expect(regionFromSamconfig('version = 0.1')).toBeUndefined();
+  });
+
+  it('prefers --region, then samconfig.toml, then AWS_REGION', () => {
+    expect(resolveRegion({ arg: 'eu-west-1', samconfig: SAMCONFIG, env: { AWS_REGION: 'us-west-2' } })).toBe(
+      'eu-west-1',
+    );
+    expect(resolveRegion({ samconfig: SAMCONFIG, env: { AWS_REGION: 'us-west-2' } })).toBe('ap-southeast-2');
+    expect(resolveRegion({ env: { AWS_REGION: 'us-west-2' } })).toBe('us-west-2');
+    expect(resolveRegion({ env: { AWS_DEFAULT_REGION: 'ca-central-1' } })).toBe('ca-central-1');
+  });
+
+  it('refuses to guess a region (never falls back to a hardcoded one)', () => {
+    expect(() => resolveRegion({ env: {} })).toThrow(/region/i);
+  });
+
+  it('refuses something that is not a region name', () => {
+    expect(() => resolveRegion({ arg: 'sydney', env: {} })).toThrow(/region/i);
+  });
+});
+
+/* -------------------------------------------- live-api helpers (Phase 9) */
+
+describe('live-api helpers', () => {
+  it('finds checksum params a presigned PUT must not carry (P8-6)', () => {
+    expect(
+      checksumParams(
+        'https://b.s3.ap-southeast-2.amazonaws.com/k?X-Amz-Signature=x&x-amz-checksum-crc32=AAAA&x-amz-sdk-checksum-algorithm=CRC32',
+      ),
+    ).toEqual(['x-amz-checksum-crc32', 'x-amz-sdk-checksum-algorithm']);
+    expect(checksumParams('https://b.s3.ap-southeast-2.amazonaws.com/k?X-Amz-Signature=x')).toEqual([]);
+  });
+
+  it('tallies statuses in order', () => {
+    expect(formatTally([409, 201, 409, 429, 503])).toBe('201=1 409=2 429=1 503=1');
+  });
+
+  it('the production S3 client presigns on the regional host with no checksum params', async () => {
+    const client = createS3Client({
+      region: 'ap-southeast-2',
+      credentials: { accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' },
+    });
+    const storage = makeS3Storage({
+      bucket: 'winterrelief-proofbucket-xyz',
+      region: 'ap-southeast-2',
+      clock: new FakeClock('2026-12-19T00:00:00.000Z'),
+      client,
+    });
+    const target = await storage.createUploadUrl('proofs/c1/a.jpg', 'image/jpeg', 300);
+    expect(new URL(target.url).hostname).toBe('winterrelief-proofbucket-xyz.s3.ap-southeast-2.amazonaws.com');
+    expect(checksumParams(target.url)).toEqual([]);
   });
 });

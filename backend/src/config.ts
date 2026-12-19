@@ -35,13 +35,21 @@ function isHttpOrigin(value: string): boolean {
   }
 }
 
+/** Locally only; DynamoDB Local accepts any region. The deployed stack's region. */
+const LOCAL_AWS_REGION = 'ap-southeast-2';
+
 const schema = z
   .object({
     APP_ENV: z.enum(['local', 'aws']).default('local'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
     PORT: z.coerce.number().int().positive().default(3000),
     TABLE_NAME: z.string().min(1).default('WinterRelief'),
-    AWS_REGION: z.string().min(1).default('ap-south-1'),
+    /**
+     * REQUIRED when APP_ENV=aws (Phase 9): no hardcoded region, the project
+     * account's SCP allows only its home region. Lambda always sets it.
+     * Locally DynamoDB Local ignores it, so it defaults (see transform).
+     */
+    AWS_REGION: z.string().min(1).optional(),
     DDB_ENDPOINT: z.url().optional(),
     /**
      * Comma-separated browser origins allowed to call the API. Optional in the
@@ -159,6 +167,7 @@ const schema = z
       }
 
       for (const key of [
+        'AWS_REGION',
         'COGNITO_USER_POOL_ID',
         'COGNITO_CLIENT_ID',
         'PROOF_BUCKET',
@@ -169,7 +178,11 @@ const schema = z
         }
       }
       // A pool in another region would fail every token, at request time. Fail now.
-      if (cfg.COGNITO_USER_POOL_ID && !cfg.COGNITO_USER_POOL_ID.startsWith(`${cfg.AWS_REGION}_`)) {
+      if (
+        cfg.AWS_REGION &&
+        cfg.COGNITO_USER_POOL_ID &&
+        !cfg.COGNITO_USER_POOL_ID.startsWith(`${cfg.AWS_REGION}_`)
+      ) {
         ctx.addIssue({
           code: 'custom',
           path: ['COGNITO_USER_POOL_ID'],
@@ -182,6 +195,8 @@ const schema = z
   .transform((cfg) => ({
     ...cfg,
     DDB_ENDPOINT: cfg.APP_ENV === 'local' ? (cfg.DDB_ENDPOINT ?? LOCAL_DDB_ENDPOINT) : undefined,
+    // Only reachable without a value when APP_ENV=local (refined above).
+    AWS_REGION: cfg.AWS_REGION ?? LOCAL_AWS_REGION,
     // Only reachable with the default when APP_ENV=local (refined above).
     DEMO_JWT_SECRET: cfg.DEMO_JWT_SECRET ?? DEFAULT_DEMO_JWT_SECRET,
     // Locally `npm run dev` loads no .env, so the admin reset must work by default.

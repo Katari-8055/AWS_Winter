@@ -4,7 +4,10 @@
  *   frontend/.env.production  (gitignored)              for a local `vite build`
  * and prints the variables to paste into the Amplify console.
  *
- *   npm run outputs:env -- --stack winterrelief --region ap-south-1 [--cors-origin https://main.x.amplifyapp.com]
+ *   npm run outputs:env [-- --stack winterrelief] [--region <r>] [--cors-origin https://main.x.amplifyapp.com]
+ *
+ * Region: --region, else samconfig.toml (what `sam deploy` used), else AWS_REGION.
+ * Never a hardcoded default (Phase 9).
  *
  * Read-only on AWS (DescribeStacks). Keeps DEMO_PASSWORD from an existing
  * .env.aws; on the first run, fill it in by hand. Never prints the password.
@@ -15,7 +18,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
-import { outputsToEnvFiles, parseEnvFile } from './lib/aws-ops.js';
+import { outputsToEnvFiles, parseEnvFile, resolveRegion } from './lib/aws-ops.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -26,7 +29,12 @@ function arg(name: string, fallback?: string): string | undefined {
 
 async function main(): Promise<void> {
   const stack = arg('stack', 'winterrelief')!;
-  const region = arg('region', 'ap-south-1')!;
+  const samPath = resolve(ROOT, 'samconfig.toml');
+  const region = resolveRegion({
+    arg: arg('region'),
+    samconfig: existsSync(samPath) ? readFileSync(samPath, 'utf8') : undefined,
+    env: process.env,
+  });
   const corsOrigin = arg('cors-origin');
 
   const cfn = new CloudFormationClient({ region });

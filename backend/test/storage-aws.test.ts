@@ -5,7 +5,7 @@
  * BucketName) and writes only keys under proofs/c<number>/, which no real
  * claim id can produce (claim ids are ULIDs); it deletes them afterwards.
  *
- *   RUN_AWS_TESTS=1 AWS_TEST_BUCKET=<BucketName> AWS_REGION=ap-south-1 \
+ *   RUN_AWS_TESTS=1 AWS_TEST_BUCKET=<BucketName> AWS_REGION=ap-southeast-2 \
  *     npx vitest run test/storage-aws.test.ts
  *
  * What differs from the local adapter, by design (StorageCapabilities):
@@ -19,16 +19,19 @@
 import {
   DeleteObjectsCommand,
   ListObjectsV2Command,
-  S3Client,
+  type S3Client,
 } from '@aws-sdk/client-s3';
 import { describe, expect, it } from 'vitest';
-import { makeS3Storage } from '../src/adapters/aws/storage.js';
+import { createS3Client, makeS3Storage } from '../src/adapters/aws/storage.js';
 import { FakeClock } from '../src/adapters/local/fake-clock.js';
 import { systemClock } from '../src/adapters/shared/system-clock.js';
 import { describeStorageContract, jpegBytes, type StorageHarness } from './storage-contract.js';
 
 const RUN = process.env.RUN_AWS_TESTS === '1';
-const REGION = process.env.AWS_REGION ?? 'ap-south-1';
+// Phase 9: no fallback region. The project account's SCP allows only its home
+// region, so a silent default would fail (or, worse, write somewhere else).
+const REGION = process.env.AWS_REGION ?? '';
+if (RUN && !REGION) throw new Error('RUN_AWS_TESTS=1 needs AWS_REGION (e.g. ap-southeast-2).');
 const BUCKET = process.env.AWS_TEST_BUCKET ?? '';
 
 /** Deletes everything this suite can have written: proofs/c<n>/... only. */
@@ -53,7 +56,9 @@ if (RUN) {
   if (!BUCKET) throw new Error('RUN_AWS_TESTS=1 needs AWS_TEST_BUCKET (the stack output BucketName).');
 
   describeStorageContract('AWS S3', async (): Promise<StorageHarness> => {
-    const client = new S3Client({ region: REGION });
+    // The production client (checksums WHEN_REQUIRED, P8-6), so the suite
+    // presigns exactly what the Lambda presigns.
+    const client = createS3Client({ region: REGION });
     const storage = makeS3Storage({ bucket: BUCKET, region: REGION, clock: systemClock, client });
     return {
       storage,
@@ -81,7 +86,9 @@ if (RUN) {
 
   describe('S3 expiry (backdated signer)', () => {
     it('refuses an upload URL whose lifetime has passed', async () => {
-      const client = new S3Client({ region: REGION });
+      // The production client (checksums WHEN_REQUIRED, P8-6), so the suite
+    // presigns exactly what the Lambda presigns.
+    const client = createS3Client({ region: REGION });
       // Signed two minutes ago for 60 s: already expired by S3's clock.
       const past = new FakeClock(new Date(Date.now() - 120_000).toISOString());
       const storage = makeS3Storage({ bucket: BUCKET, region: REGION, clock: past, client });

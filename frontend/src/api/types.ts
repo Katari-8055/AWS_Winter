@@ -283,6 +283,29 @@ export interface LabStateResponse {
   sampleData: boolean;
 }
 
+/**
+ * POST /admin/lab/burst (Phase 8; admin and volunteer since Phase 9). The 20
+ * lab claims, started together inside ONE API process (one Lambda on AWS),
+ * each settled by its own DynamoDB transaction through the unchanged claim code.
+ */
+export interface LabBurstResponse {
+  attempts: {
+    index: number;
+    claimId: string;
+    outcome: 'success' | 'conflict' | 'error';
+    /** The domain code of a refusal (INSUFFICIENT_STOCK, ...). */
+    code?: string;
+    message: string;
+    ms: number;
+  }[];
+  successes: number;
+  conflicts: number;
+  errors: number;
+  totalMs: number;
+  lab: boolean;
+  sampleData: boolean;
+}
+
 /** POST /lab/reset */
 export interface LabResetResponse {
   claimsCleared: number;

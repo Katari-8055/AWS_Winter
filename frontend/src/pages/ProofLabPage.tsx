@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import { FlaskConical, Play, RotateCcw } from 'lucide-react';
+import { FlaskConical, Globe, Play, RotateCcw, Server } from 'lucide-react';
 import { Button } from '../components/Button.jsx';
 import { SnowHills } from '../components/ui/SnowWave.jsx';
 import { Snowfall } from '../components/ui/Snowfall.jsx';
@@ -20,7 +20,13 @@ import { useToast } from '../components/ToastProvider.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { useResetLab } from '../hooks/useApi.js';
 import { getLabState, getStats, ApiError } from '../api/client.js';
-import { runLabBurst, type LabRunResult } from '../lib/proof-lab.js';
+import {
+  defaultLabMode,
+  runLabBurst,
+  runServerLabBurst,
+  type LabBurstMode,
+  type LabRunResult,
+} from '../lib/proof-lab.js';
 import type { PublicStats } from '../api/types.js';
 
 /** The Proof Lab fixtures, seeded with exactly these ids. */
@@ -48,6 +54,13 @@ export default function ProofLabPage() {
   const [running, setRunning] = useState(false);
   const [run, setRun] = useState<RunState | null>(null);
   const [error, setError] = useState<unknown>(null);
+  /*
+   * Phase 9: on AWS (Cognito) the default is the server-side burst, so the
+   * account's Lambda concurrency quota cannot turn some of the 20 into 503s
+   * in front of a judge. Locally, the browser path. Either can be chosen.
+   */
+  const [mode, setMode] = useState<LabBurstMode>(() => defaultLabMode(client.kind));
+  const onAws = client.kind === 'cognito';
 
   const token = session?.token;
 
@@ -62,16 +75,21 @@ export default function ProofLabPage() {
        * is `vol-lab`; on AWS the `lab-runner` Cognito user (Phase 8), on a
        * session of its own so nobody is signed out to run the lab.
        */
-      const labToken = await client.labToken();
-
       const statsBefore = await getStats({ token });
-      const result = await runLabBurst({
-        token: labToken,
-        requestId: LAB.requestId,
-        centreId: LAB.centreId,
-        qty: LAB.qty,
-        count: LAB.attempts,
-      });
+      let result: LabRunResult;
+      if (mode === 'server') {
+        // One request, as the signed-in person; the server claims as the lab volunteer.
+        result = await runServerLabBurst({ token });
+      } else {
+        const labToken = await client.labToken();
+        result = await runLabBurst({
+          token: labToken,
+          requestId: LAB.requestId,
+          centreId: LAB.centreId,
+          qty: LAB.qty,
+          count: LAB.attempts,
+        });
+      }
       const statsAfter = await getStats({ token });
 
       /*
@@ -101,7 +119,7 @@ export default function ProofLabPage() {
     } finally {
       setRunning(false);
     }
-  }, [push, token, client]);
+  }, [push, token, client, mode]);
 
   const onReset = useCallback(() => {
     resetLab.mutate(undefined, {
@@ -129,8 +147,8 @@ export default function ProofLabPage() {
         <h1 className="relative mt-3 text-3xl font-extrabold tracking-tight">Proof Lab</h1>
         <p className="relative mt-2 max-w-2xl leading-relaxed text-white/85">
           The Proof Lab centre holds exactly {LAB.qty} blankets. Pressing the button below fires{' '}
-          {LAB.attempts} real claims for all {LAB.qty} of them at once, through the same API a
-          volunteer uses. Exactly one can succeed: the stock change and the claim are written in a
+          {LAB.attempts} real claims for all {LAB.qty} of them at once, through the same claim code a
+          volunteer&apos;s claim runs. Exactly one can succeed: the stock change and the claim are written in a
           single conditional transaction, so the other {LAB.attempts - 1} are refused by the
           database rather than by this page.
         </p>
@@ -155,6 +173,39 @@ export default function ProofLabPage() {
         >
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           Reset lab
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-line bg-surface p-4 text-sm shadow-card">
+        <p className="flex max-w-2xl items-start gap-2 leading-relaxed text-ink">
+          {mode === 'server' ? (
+            <>
+              <Server className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+              <span>
+                {onAws
+                  ? '20 simultaneous claims, executed inside one Lambda against real DynamoDB.'
+                  : '20 simultaneous claims, executed inside one API process against DynamoDB Local.'}{' '}
+                One request starts them together; each is its own conditional transaction.
+              </span>
+            </>
+          ) : (
+            <>
+              <Globe className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+              <span>
+                20 separate HTTP requests from this browser, one claim each.
+                {onAws
+                  ? ' Each needs its own Lambda: if the account allows fewer than 20 at once, some come back 503 before the claim code runs. Those are not lost races.'
+                  : ''}
+              </span>
+            </>
+          )}
+        </p>
+        <Button
+          variant="ghost"
+          onClick={() => setMode(mode === 'server' ? 'browser' : 'server')}
+          disabled={running}
+        >
+          {mode === 'server' ? 'Run from this browser instead' : 'Run inside the API instead'}
         </Button>
       </div>
 

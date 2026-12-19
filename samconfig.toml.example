@@ -1,0 +1,17 @@
+# Copy to samconfig.toml (gitignored) and fill in the placeholders.
+# `sam deploy --guided` writes the same file for you.
+# Region: the project account's SCP allows only ap-southeast-2.
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "winterrelief"
+resolve_s3 = true
+s3_prefix = "winterrelief"
+region = "ap-southeast-2"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "CorsOrigin=\"http://localhost:5173\" ClaimTtlSeconds=\"900\" ShortageWaitMinutes=\"60\" AllowDemoReset=\"true\" WeatherMode=\"live\" AlertEmail=\"<your-alert-email>\""
+image_repositories = []
+
+[default.global.parameters]
+region = "ap-southeast-2"

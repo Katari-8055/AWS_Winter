@@ -6,7 +6,7 @@
  * (on-demand, same key schema and GSIs) and deletes it afterwards. Needs AWS
  * credentials that may create and delete a DynamoDB table in AWS_REGION.
  *
- *   RUN_AWS_TESTS=1 AWS_REGION=ap-south-1 npx vitest run test/db-aws.test.ts
+ *   RUN_AWS_TESTS=1 AWS_REGION=ap-southeast-2 npx vitest run test/db-aws.test.ts
  */
 
 import { randomBytes } from 'node:crypto';
@@ -15,7 +15,10 @@ import { DynamoDb } from '../src/adapters/shared/db.js';
 import { describeDbContract } from './db-contract.js';
 
 const RUN = process.env.RUN_AWS_TESTS === '1';
-const REGION = process.env.AWS_REGION ?? 'ap-south-1';
+// Phase 9: no fallback region. The project account's SCP allows only its home
+// region, so a silent default would fail (or, worse, write somewhere else).
+const REGION = process.env.AWS_REGION ?? '';
+if (RUN && !REGION) throw new Error('RUN_AWS_TESTS=1 needs AWS_REGION (e.g. ap-southeast-2).');
 
 if (RUN) {
   describeDbContract('AWS DynamoDB (throwaway table)', async () => {

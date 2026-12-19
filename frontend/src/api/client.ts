@@ -35,6 +35,7 @@ import type {
   Task,
   TasksResponse,
   Urgency,
+  LabBurstResponse,
   LabResetResponse,
   LabStateResponse,
   ResetDemoResponse,
@@ -391,6 +392,15 @@ export function getActivity(
  */
 export function resetLab(options: RequestOptions = {}): Promise<LabResetResponse> {
   return apiRequest<LabResetResponse>('/lab/reset', { ...options, method: 'POST' });
+}
+
+/**
+ * The server-side burst (Phase 9: the Proof Lab default on AWS). One request;
+ * the API starts the 20 lab claims together in one process, as the lab
+ * volunteer, and reports each one's outcome. Admin and volunteer.
+ */
+export function runLabBurstOnServer(options: RequestOptions = {}): Promise<LabBurstResponse> {
+  return apiRequest<LabBurstResponse>('/admin/lab/burst', { ...options, method: 'POST' });
 }
 
 /** What the lab holds now. Reports the lab fixtures only, never a real centre. */

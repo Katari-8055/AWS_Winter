@@ -24,7 +24,7 @@ const classicRun = (): LabRunResult => {
     attempt({ index: 1, status: 201, outcome: 'success', message: 'Claimed 10.', ms: 31 }),
     ...Array.from({ length: 19 }, (_, i) => attempt({ index: i + 2 })),
   ];
-  return { attempts, successes: 1, conflicts: 19, errors: 0, totalMs: 212 };
+  return { via: 'browser', attempts, successes: 1, conflicts: 19, errors: 0, totalMs: 212 };
 };
 
 const stats = (conflictsPrevented: number): PublicStats => ({
@@ -96,6 +96,7 @@ describe('ProofLabResults', () => {
      * would overstate what the transaction actually prevented.
      */
     const result: LabRunResult = {
+      via: 'browser',
       attempts: [
         attempt({ index: 1, status: 201, outcome: 'success', message: 'Claimed 10.' }),
         ...Array.from({ length: 18 }, (_, i) => attempt({ index: i + 2 })),

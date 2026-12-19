@@ -1,6 +1,8 @@
 # Deploy steps (you run these; nothing here was run against AWS)
 
-Stack `winterrelief` in region `ap-south-1` (Mumbai). Run every command from the repo
+Stack `winterrelief` in region **`ap-southeast-2` (Sydney)**. The project account's SCP allows
+only this region: every `aws` and `sam` command below names it, and the scripts read it from
+`samconfig.toml` / the stack outputs, never from a hardcoded default. Run every command from the repo
 root, in this order. "Expected" shows the important lines, not every line.
 `docs/AWS_EXPLAINED.md` explains each resource.
 
@@ -23,7 +25,7 @@ root, in this order. "Expected" shows the important lines, not every line.
 3. **Check your Lambda concurrency quota.** A new account may be limited to 10:
 
    ```
-   aws lambda get-account-settings --region ap-south-1
+   aws lambda get-account-settings --region ap-southeast-2
    ```
    Expected: `"AccountLimit": { ..., "ConcurrentExecutions": 1000, ... }`.
    - The same number is in the console: Service Quotas → AWS Lambda → "Concurrent
@@ -37,7 +39,7 @@ root, in this order. "Expected" shows the important lines, not every line.
 
 ```
 npm run verify
-"C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd" validate --lint --region ap-south-1
+"C:\Program Files\Amazon\AWSSAMCLI\bin\sam.cmd" validate --lint --region ap-southeast-2
 ```
 Expected: verify exits 0, then `template.yaml is a valid SAM Template`.
 
@@ -52,7 +54,7 @@ lines with `esbuild`, then `Build Succeeded`. The output is in `.aws-sam/` (giti
 ## 3. First deploy (guided)
 
 ```
-sam deploy --guided --stack-name winterrelief --region ap-south-1
+sam deploy --guided --stack-name winterrelief --region ap-southeast-2
 ```
 Answer the prompts:
 
@@ -73,13 +75,14 @@ Answer the prompts:
 Expected:
 - A change set listing about 40 resources. Type `y`.
 - After about 3 to 6 minutes: `Successfully created/updated stack - winterrelief in
-  ap-south-1`, then the Outputs (`ApiUrl`, `UserPoolId`, ...).
+  ap-southeast-2`, then the Outputs (`ApiUrl`, `UserPoolId`, ...).
 - Within a minute, an email titled "AWS Notification - Subscription Confirmation".
   **Click the link**, or no alerts arrive.
 
-Quick check (replace with your `ApiUrl`):
+Quick check (replace with your `ApiUrl`). On Windows, curl may fail with exit 35 (schannel
+cannot reach the certificate revocation list): add `--ssl-no-revoke`.
 ```
-curl https://<api-id>.execute-api.ap-south-1.amazonaws.com/health
+curl --ssl-no-revoke https://<api-id>.execute-api.ap-southeast-2.amazonaws.com/health
 ```
 Expected: `{"ok":true,"env":"aws",...}`. A protected route without a token, such as
 `curl .../tasks`, returns 401.
@@ -87,10 +90,10 @@ Expected: `{"ok":true,"env":"aws",...}`. A protected route without a token, such
 ## 4. Write the env files from the stack outputs
 
 ```
-npm run outputs:env -- --stack winterrelief --region ap-south-1
+npm run outputs:env
 ```
 Expected:
-- `wrote .env.aws and frontend/.env.production from stack winterrelief (ap-south-1)`.
+- `wrote .env.aws and frontend/.env.production from stack winterrelief (ap-southeast-2)`.
 - The first time: `NOW: open .env.aws and set DEMO_PASSWORD`.
 
 Then:
@@ -131,7 +134,7 @@ Expected: `wrote <n> rows to winterrelief-...` and `password: the DEMO_PASSWORD 
 ## 6. Frontend on Amplify Hosting (console clicks)
 
 1. Push the repo to GitHub (Amplify builds from git).
-2. AWS console → **AWS Amplify** → region **Mumbai (ap-south-1)** → **Create new app** →
+2. AWS console → **AWS Amplify** → region **Asia Pacific (Sydney) ap-southeast-2** → **Create new app** →
    **GitHub** → authorise → pick the repo and branch `main`.
 3. Tick **"My app is a monorepo"** and set the root directory to `frontend`. Amplify
    finds `amplify.yml` at the repo root.
@@ -158,7 +161,7 @@ with the Amplify URL (`https://...`, no trailing slash):
 
 ```
 sam build
-sam deploy --guided --stack-name winterrelief --region ap-south-1
+sam deploy --guided --stack-name winterrelief --region ap-southeast-2
 ```
 - Change **only** `CorsOrigin`. Press Enter on everything else to keep the saved answers.
 - Use `--guided` rather than `--parameter-overrides CorsOrigin=...`: that flag replaces
@@ -169,7 +172,7 @@ functions' environment, then `Successfully created/updated stack`.
 
 Then record the origin in `.env.aws`:
 ```
-npm run outputs:env -- --stack winterrelief --region ap-south-1 --cors-origin https://main.d1abc2def3.amplifyapp.com
+npm run outputs:env -- --cors-origin https://main.d1abc2def3.amplifyapp.com
 ```
 
 ## 8. Smoke test in the browser
@@ -202,7 +205,7 @@ books balance.
 
 ```
 aws s3 rm s3://<BucketName> --recursive
-sam delete --stack-name winterrelief --region ap-south-1
+sam delete --stack-name winterrelief --region ap-southeast-2
 ```
 - **Empty the bucket first:** CloudFormation cannot delete a bucket that still holds
   photos.

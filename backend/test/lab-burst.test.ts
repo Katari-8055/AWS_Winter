@@ -127,9 +127,27 @@ describe('POST /admin/lab/burst', () => {
     await assertRequestInvariant(h.db, 'req-lab-blanket');
   });
 
-  it('is admin only', async () => {
+  /*
+   * Phase 9 (owner decision): the Proof Lab page on AWS fires the burst
+   * server-side so a judge never sees Lambda-throttling 503s, and that page is
+   * open to volunteers as well as admins - the same callers as /lab/reset and
+   * /lab/state. Was "is admin only" (Phase 8).
+   */
+  it('lets a volunteer run it, still AS THE LAB VOLUNTEER, never as the caller', async () => {
+    const res = await t.app.inject({
+      method: 'POST',
+      url: '/admin/lab/burst',
+      headers: await t.authHeader('vol-demo', 'volunteer'),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({ successes: 1, conflicts: 19, errors: 0, lab: true });
+    expect(body.volunteerId).toBe('vol-lab');
+    await assertRequestInvariant(h.db, 'req-lab-blanket');
+  });
+
+  it('refuses shelter and centre (403) and anonymous (401)', async () => {
     for (const [userId, role, orgId] of [
-      ['vol-demo', 'volunteer', undefined],
       ['shelter-demo', 'shelter', 'shelter-a'],
       ['centre-demo', 'centre', 'centre-north'],
     ] as const) {

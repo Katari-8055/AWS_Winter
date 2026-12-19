@@ -14,15 +14,21 @@
  * parallel proof is the backend's own claim-concurrency test.
  */
 
-import { ApiError, createClaim } from '../api/client.js';
+import { ApiError, createClaim, runLabBurstOnServer } from '../api/client.js';
 import type { CreateClaimResponse } from '../api/types.js';
 
 export interface LabAttempt {
   /** 1-based, in the order the requests were issued. */
   index: number;
   claimId: string;
-  /** HTTP status the server returned, or undefined if the request never landed. */
+  /**
+   * HTTP status the server returned (browser path), or undefined if the
+   * request never landed. The server path has no per-claim HTTP request, so
+   * it reports the domain code instead and leaves this undefined.
+   */
   status?: number;
+  /** Domain code of a refusal, as createClaim raised it (server path). */
+  code?: string;
   outcome: 'success' | 'conflict' | 'error';
   /** Server wording, for the conflicts and the failures alike. */
   message: string;
@@ -30,7 +36,23 @@ export interface LabAttempt {
   ms: number;
 }
 
+/**
+ * Where the 20 claims were started (Phase 9):
+ *  - browser: 20 parallel POST /claims from this page, one HTTP request each.
+ *    On AWS that is up to 20 Lambda instances; an account whose concurrency
+ *    quota is lower answers some of them 503 before the claim code runs.
+ *  - server: ONE POST /admin/lab/burst; the API starts the 20 claims together
+ *    inside one process (one Lambda), each its own DynamoDB transaction.
+ */
+export type LabBurstMode = 'browser' | 'server';
+
+/** Server on AWS (Cognito sign-in), browser locally. Either can be chosen. */
+export function defaultLabMode(authKind: 'demo' | 'cognito'): LabBurstMode {
+  return authKind === 'cognito' ? 'server' : 'browser';
+}
+
 export interface LabRunResult {
+  via: LabBurstMode;
   attempts: LabAttempt[];
   successes: number;
   conflicts: number;
@@ -99,10 +121,37 @@ export async function runLabBurst(input: LabRunInput): Promise<LabRunResult> {
   const by = (o: LabAttempt['outcome']) => attempts.filter((a) => a.outcome === o).length;
 
   return {
+    via: 'browser',
     attempts: attempts.sort((a, b) => a.index - b.index),
     successes: by('success'),
     conflicts: by('conflict'),
     errors: by('error'),
     totalMs: Math.round(now() - started),
+  };
+}
+
+/**
+ * The server path. One request; every row is what the server's createClaim
+ * returned for that claim. Nothing is inferred: no HTTP status is invented for
+ * a claim that never had its own HTTP request.
+ */
+export async function runServerLabBurst(input: { token: string | undefined }): Promise<LabRunResult> {
+  const res = await runLabBurstOnServer({ token: input.token });
+  return {
+    via: 'server',
+    attempts: [...res.attempts]
+      .sort((a, b) => a.index - b.index)
+      .map((a) => ({
+        index: a.index,
+        claimId: a.claimId,
+        outcome: a.outcome,
+        ...(a.code ? { code: a.code } : {}),
+        message: a.message,
+        ms: a.ms,
+      })),
+    successes: res.successes,
+    conflicts: res.conflicts,
+    errors: res.errors,
+    totalMs: res.totalMs,
   };
 }

@@ -290,3 +290,35 @@ export async function seedWithCognito(
   const summary = await seed(db, { userIds: subs });
   return { subs, created, rows: summary.rows };
 }
+
+/* ----------------------------------------------------------------- region */
+
+const REGION_RE = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
+/** The deploy region in samconfig.toml (`region = "..."`), if any. */
+export function regionFromSamconfig(text: string): string | undefined {
+  const m = /^\s*region\s*=\s*"([^"]+)"\s*$/m.exec(text);
+  return m?.[1];
+}
+
+/**
+ * Phase 9: the operator scripts never fall back to a hardcoded region (the
+ * project account's SCP allows only its home region). Order: --region, then
+ * samconfig.toml (what `sam deploy` used), then AWS_REGION / AWS_DEFAULT_REGION.
+ */
+export function resolveRegion(src: {
+  arg?: string;
+  samconfig?: string;
+  env: Record<string, string | undefined>;
+}): string {
+  const region =
+    src.arg ??
+    (src.samconfig ? regionFromSamconfig(src.samconfig) : undefined) ??
+    src.env.AWS_REGION ??
+    src.env.AWS_DEFAULT_REGION;
+  if (!region) {
+    throw new Error('No AWS region: pass --region, or set region in samconfig.toml, or AWS_REGION.');
+  }
+  if (!REGION_RE.test(region)) throw new Error(`"${region}" is not an AWS region name.`);
+  return region;
+}

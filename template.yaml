@@ -362,6 +362,19 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /{proxy+}
             Method: ANY
+        # Phase 9 (found live): ANY matches OPTIONS, so without this route every
+        # browser preflight hit the JWT authorizer and got 401, and browsers
+        # refuse a non-2xx preflight. A more specific OPTIONS route with no
+        # authorizer wins over ANY. It reaches only @fastify/cors (204, no data),
+        # and API Gateway still applies the CorsConfiguration above to the answer.
+        Preflight:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: OPTIONS
+            Auth:
+              Authorizer: NONE
       Policies:
         - Version: '2012-10-17'
           Statement:

@@ -157,7 +157,8 @@ export function ProofLabResults({
                         : 'Failed'}
                   </span>
                 </td>
-                <td className="px-3 py-2 tabular-nums text-ink-soft">{a.status ?? '—'}</td>
+                {/* HTTP status on the browser path; the domain code on the server path. */}
+                <td className="px-3 py-2 tabular-nums text-ink-soft">{a.status ?? a.code ?? '—'}</td>
                 <td className="px-3 py-2 text-ink">{a.message}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-ink-soft">{a.ms} ms</td>
               </tr>
@@ -167,10 +168,20 @@ export function ProofLabResults({
       </div>
 
       <p className="text-xs leading-relaxed text-ink-soft">
-        {result.attempts.length} claims fired together in {result.totalMs} ms. The browser opens a
-        limited number of connections at once, so these are issued as fast as it can, not in the
-        same instant - but each one is settled by its own database transaction, which is what
-        decides the race.
+        {result.via === 'server' ? (
+          <>
+            {result.attempts.length} simultaneous claims, executed inside one Lambda against real
+            DynamoDB, in {result.totalMs} ms. One request asked the API to start them together;
+            each one is settled by its own database transaction, which is what decides the race.
+          </>
+        ) : (
+          <>
+            {result.attempts.length} claims fired together in {result.totalMs} ms. The browser opens
+            a limited number of connections at once, so these are issued as fast as it can, not in
+            the same instant - but each one is settled by its own database transaction, which is
+            what decides the race.
+          </>
+        )}
       </p>
     </section>
   );

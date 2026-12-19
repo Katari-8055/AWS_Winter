@@ -13,7 +13,8 @@ import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { makeApiHandler } from '../src/lambda/api-handler.js';
 import { makeJobHandler } from '../src/lambda/job-handler.js';
 import { compose } from '../src/composition.js';
-import { loadConfig } from '../src/config.js';
+import { corsOrigins, loadConfig } from '../src/config.js';
+import { buildApp } from '../src/http/app.js';
 import { resetDemoData } from '../src/core/seed.js';
 import { CognitoAuth } from '../src/adapters/aws/cognito-auth.js';
 import { S3Storage } from '../src/adapters/aws/storage.js';
@@ -183,5 +184,41 @@ describe('composition: the only file that knows both adapter sets', () => {
     expect(c.deps.files).toBe(c.deps.storage);
     expect(c.deps.weather.mode).toBe('mock');
     c.destroy();
+  });
+});
+
+/*
+ * Phase 9: the live smoke test found the browser preflight answered 401. The
+ * HTTP API's only catch-all route is ANY /{proxy+} with the JWT authorizer,
+ * and ANY matches OPTIONS, so the authorizer ran before API Gateway's CORS
+ * handling. template.yaml now adds OPTIONS /{proxy+} with no authorizer, which
+ * sends preflights here. This pins what the Lambda then does with them: the
+ * real AWS composition answers a preflight with no token, for CORS_ORIGIN only.
+ */
+describe('Phase 9: CORS preflight reaches the Lambda without a token', () => {
+  const preflight = (origin: string) =>
+    v2Event('OPTIONS', '/claims', {
+      origin,
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'authorization,content-type',
+    });
+
+  it('answers 204 with the allowed origin, and no allow-origin for any other', async () => {
+    const cfg = loadConfig(AWS_ENV);
+    const c = await compose(cfg, { log: () => {} });
+    const handler = makeApiHandler(() =>
+      buildApp({ deps: c.deps, corsOrigins: corsOrigins(cfg), logLevel: 'fatal' }),
+    );
+    try {
+      const ok = await handler(preflight(AWS_ENV.CORS_ORIGIN!), ctx);
+      expect(ok.statusCode).toBe(204);
+      expect(ok.headers?.['access-control-allow-origin']).toBe(AWS_ENV.CORS_ORIGIN);
+
+      const evil = await handler(preflight('https://evil.example'), ctx);
+      expect(evil.statusCode).not.toBe(401);
+      expect(evil.headers?.['access-control-allow-origin']).toBeUndefined();
+    } finally {
+      c.destroy();
+    }
   });
 });
