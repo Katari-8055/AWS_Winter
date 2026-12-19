@@ -4,7 +4,7 @@ Every finding from the pre-flight audit (`docs/PREFLIGHT_REPORT.md`, section 2) 
 status. **fixed** means a test that failed before the change and passes after it is named
 in the Evidence column. **open** means nothing was changed. The reason is given.
 
-Last updated: 2026-12-19, Phase 8.1 (AWS-ready; not deployed).
+Last updated: 2026-12-19, Phase 9 (deployed to `winterrelief`, ap-southeast-2, and verified live).
 
 ## Blockers
 
@@ -28,7 +28,7 @@ Last updated: 2026-12-19, Phase 8.1 (AWS-ready; not deployed).
 | S8  | Unbounded `REQ_ALL` reads per poll; admin fan-outs                                        | open   | Fine at demo scale; revisit if Lambda latency shows it                                                                                                                                     |
 | S9  | `i18next < 26.3.4` moderate advisory (production)                                         | fixed  | `i18next ^26.7.2` (react-i18next 15.7.4 accepts it). Frontend 118/118 tests pass, build passes, `npm audit --omit=dev`: 0 vulnerabilities                                                  |
 | S10 | `.gitignore` gaps (`.env.production`, `.env.aws`, `.aws-sam/`)                            | fixed  | Added `.env.production`, `.env.aws`, `.env.*.local`, `.aws-sam/`, `samconfig.local.toml`; checked with `git check-ignore` (`.env.example` stays tracked)                                   |
-| S11 | No AWS wiring at all (adapters, Lambda handler, Cognito client, EMF)                      | fixed (not deployed) | `adapters/aws/` (Cognito verifier, S3, SNS notifier, EMF metrics), `composition.ts`, `lambda/` (API + 3 jobs), `template.yaml`, frontend `CognitoAuthClient`. Tests: `cognito-auth` (17), `auth-matrix-aws` (whole matrix with Cognito tokens), `notifier-aws`, `emf-metrics`, `lambda`, `CognitoAuthClient.test.ts`. Nothing was run against a real AWS account |
+| S11 | No AWS wiring at all (adapters, Lambda handler, Cognito client, EMF)                      | fixed, deployed and verified live (Phase 9) | `adapters/aws/` (Cognito verifier, S3, SNS notifier, EMF metrics), `composition.ts`, `lambda/` (API + 3 jobs), `template.yaml`, frontend `CognitoAuthClient`. Tests: `cognito-auth` (17), `auth-matrix-aws` (whole matrix with Cognito tokens), `notifier-aws`, `emf-metrics`, `lambda`, `CognitoAuthClient.test.ts`. Nothing was run against a real AWS account |
 
 ## Phase 8 findings (AWS)
 
@@ -41,6 +41,17 @@ Last updated: 2026-12-19, Phase 8.1 (AWS-ready; not deployed).
 | P8-5 | `STORAGE_SIGNING_SECRET` still required on AWS though S3 does not use it                    | accepted | Rule kept unchanged; the template generates it in Secrets Manager (~USD 0.40/month) |
 | P8-6 | SDK 3.1193 adds `x-amz-checksum-crc32` + `x-amz-sdk-checksum-algorithm` (computed over an empty body) to a presigned PUT, so a real browser upload would be refused | fixed (8.1) | `createS3Client`: `requestChecksumCalculation` and `responseChecksumValidation` = `WHEN_REQUIRED`. Checked by hand: default client → both params present; configured → none. Test: `test/storage-s3.test.ts` (Phase 8.1 block); every S3 test now presigns with the production client |
 | P8-7 | Without `s3:ListBucket` S3 answers a missing proof with 403; `head()` threw on 403, so DELIVERED would 500 instead of refusing | fixed (8.1) | IAM: `s3:ListBucket` on the bucket, `s3:prefix` `proofs/*`. Adapter: 403 and 404 both mean "missing", on HeadObject and on the sniff GET; other errors still throw. Test: `test/storage-s3.test.ts` (3). A real permission bug now looks like a missing photo (PROOF_REQUIRED), not a 500 |
+
+## Phase 9 findings (live AWS, stack `winterrelief`, ap-southeast-2)
+
+| Id   | Finding | Status | Evidence / reason |
+| ---- | ------- | ------ | ----------------- |
+| P9-1 | **Every browser CORS preflight answered 401.** The HTTP API's catch-all is `ANY /{proxy+}` with the JWT authorizer; ANY matches OPTIONS, so the authorizer ran before API Gateway's CORS handling. Browsers refuse a non-2xx preflight, so the deployed frontend could not have called any protected route. Not visible offline (no API Gateway) | fixed | `template.yaml`: `OPTIONS /{proxy+}` route with `Authorizer: NONE` (more specific than ANY; reaches only @fastify/cors). Live: `smoke:aws` "API preflight" FAIL `401` before the redeploy, PASS `204 allow-origin=<origin>` after; another origin gets no allow-origin. Test: `test/lambda.test.ts` (preflight with no token through the real Lambda handler and AWS composition; it guards the app side and passed first time, only the live smoke proves the route) |
+| P9-2 | Region hardcoded as `ap-south-1` in `outputs-to-env.ts`, `config.ts` (default), the `db-aws`/`storage-aws` suites and DEPLOY_STEPS. The project account's SCP allows only ap-southeast-2 | fixed | `resolveRegion` (`--region` > `samconfig.toml` > `AWS_REGION`, never a default); `AWS_REGION` required when `APP_ENV=aws`; contract suites refuse without it; DEPLOY_STEPS uses ap-southeast-2. Tests: `test/scripts-aws.test.ts` (resolveRegion, red first), `test/config-aws.test.ts` (red first) |
+| P9-3 | `storage-aws.test.ts` built a plain `S3Client`, not the production `createS3Client`, so it presigned URLs carrying the checksum params production no longer sends (P8-6) | fixed | Uses `createS3Client`. Live: 16/16 storage contract tests pass on ap-southeast-2 |
+| P9-4 | Lambda concurrency quota of the account is **10**. The browser Proof Lab path (20 parallel `POST /claims`) gets 503 for the requests over the quota | mitigated | Live: path (a) 5 runs: `201=1` every run, 409/503 = 10/9, 19/0, 9/10, 10/9, 9/10. The 38 × 503 equal Lambda `Throttles` (38) and API `5xx` (38): refused before the claim code ran, never a double-booking. Path (b) `POST /admin/lab/burst` 5/5 `1 × 201, 19 × 409`. The Proof Lab page now defaults to path (b) on AWS (route opened to volunteers, AUTH_MATRIX updated); the browser path stays as an option and says why it may 503. Optional: raise the quota (DEPLOY_STEPS) |
+| P9-5 | One shortage sends **2 identical emails** to the alert address: check-shortages notifies the admins and the raising shelter, and the SNS notifier publishes one copy per in-app recipient to a topic with one email subscriber | accepted | Owner decision (Phase 9): one SNS subscriber, a copy per in-app recipient, harmless. Live: `alerted 2 people about 01MA72Q42PGGRPYBFWYFTG53XA`, SNS published 2 / delivered 2 / failed 0. Notifier unchanged |
+| P9-6 | `curl` on this Windows machine fails with exit 35 against the API (schannel cannot reach the revocation list) | documented | Not an API fault: Node `fetch` and `curl --ssl-no-revoke` both get 200. DEPLOY_STEPS says to add `--ssl-no-revoke` |
 
 ## Nice to have
 
