@@ -1832,9 +1832,66 @@ Whether S3 really answers 404 with the prefix-conditioned ListBucket, a real bro
 PUT to a presigned URL (P8-6 is proven by URL inspection only), and the Amplify build
 with nvm. The rest of the Phase 8 list still applies.
 
-## Phase 9.1 - Amplify deploy fix (EMFILE). NOT committed
+## Phase 9 - go live on AWS and verify (stack `winterrelief`, ap-southeast-2)
 
-The full Phase 9 (live AWS cut-over) write-up follows with `docs/CUTOVER_CHECKLIST.md`.
+Every item's real result, with evidence: **`docs/CUTOVER_CHECKLIST.md`**. Findings:
+`docs/BUGS.md` "Phase 9 findings" (P9-1 to P9-6).
+
+### What was built or changed
+- **Region (P9-2):** the project account's SCP allows only ap-southeast-2. `resolveRegion`
+  (`--region` > `samconfig.toml` > `AWS_REGION`, no default) in `outputs-to-env`;
+  `AWS_REGION` required when `APP_ENV=aws`; the `RUN_AWS_TESTS` suites refuse without it;
+  DEPLOY_STEPS moved to ap-southeast-2. `samconfig.toml` gitignored, `samconfig.toml.example`
+  added (no email).
+- **`scripts/smoke-aws.ts` (new, `npm run smoke:aws [-- --origin <url>]`) and
+  `scripts/lib/live-api.ts`:** 30 checks on the live API (flow, auth edges, presigned URL
+  shape, S3 PUT, CORS for an allowed and a refused origin). Exits 1 on any FAIL.
+- **`scripts/proof-lab-aws.ts`:** `--runs N`, lab reset per run, prints 201 / 409 / other,
+  final lab stock, remaining and the conflictsPrevented change.
+- **CORS preflight (P9-1, found live):** `template.yaml` adds `OPTIONS /{proxy+}` with no
+  authorizer; before it every browser preflight was 401.
+- **Proof Lab on AWS (P9-4):** `POST /admin/lab/burst` open to volunteers as well as admins
+  (AUTH_MATRIX row changed, owner decision); the page defaults to that server-side burst
+  when signed in through Cognito ("20 simultaneous claims, executed inside one Lambda
+  against real DynamoDB"); the browser-parallel path stays the local default and an option,
+  and says why it may 503 on AWS. Server-path rows show the domain code, not an invented 409.
+- **`storage-aws.test.ts` (P9-3):** uses the production `createS3Client`.
+
+### Key decisions (owner)
+- Demo and video use the server-side burst; path (a) numbers are reported, not hidden.
+- Duplicate shortage email accepted (P9-5); notifier unchanged.
+- One test deploy (`ClaimTtlSeconds=120`, `ShortageWaitMinutes=2`), reverted by the final
+  CORS deploy with `--save-params`.
+
+### Tests added (red first unless noted)
+- `scripts-aws.test.ts`: `resolveRegion` (4), live-api helpers (3, incl. the production
+  client presigning on the regional host with no checksum params).
+- `config-aws.test.ts`: `AWS_REGION` required on AWS (1 red; 2 guards).
+- `lab-burst.test.ts`: "is admin only" rewritten to the new rule: volunteer 200 still as
+  the lab volunteer (red before), shelter/centre 403, anonymous 401.
+- `lambda.test.ts`: preflight without a token through the real Lambda handler (passed first
+  time: it guards the app side; the live smoke proves the route).
+- `frontend/src/pages/ProofLabPage.test.tsx` (3): Cognito = one burst call, 0 `POST /claims`,
+  no lab token (2 red before); local = 20 browser claims; the option switches path.
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `npm run verify` | exit 0; backend 590 passed / 4 skipped; frontend 147 passed (with 9.1) |
+| Live smoke | 29/30 (preflight 401) > 30/30 > 30/30 from the Amplify origin |
+| Proof Lab (b) / (a) | 5/5 / 1/5 (38 × 503 = 38 Lambda throttles, quota 10) |
+| Contract tests on AWS | 36/36, cleanup confirmed |
+| Jobs, IAM | 3 invokes OK, 0 AccessDenied |
+| Expiry / shortage | PASS / PASS on AWS (inbox: owner) |
+
+### Known issues
+- Amplify builds with its own spec, not `amplify.yml` (the build passes); SPA rewrite not
+  yet added (deep links 404). Both console steps for the owner (CUTOVER_CHECKLIST 10b, 10c).
+- Browser click-through on the Amplify URL not run.
+- Lambda concurrency quota 10: path (a) 503s (mitigated by the page default).
+- Live data holds smoke/test rows and conflictsPrevented 152: reset before the video.
+
+## Phase 9.1 - Amplify deploy fix (EMFILE). NOT committed
 
 ### The failure
 

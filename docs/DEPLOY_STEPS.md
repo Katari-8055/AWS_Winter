@@ -177,18 +177,21 @@ with the Amplify URL (`https://...`, no trailing slash):
 
 ```
 sam build
-sam deploy --guided --stack-name winterrelief --region ap-southeast-2
+sam deploy --stack-name winterrelief --region ap-southeast-2 --parameter-overrides CorsOrigin=<AMPLIFY_URL> ClaimTtlSeconds=900 ShortageWaitMinutes=60 AllowDemoReset=true WeatherMode=live AlertEmail=<your-alert-email> --save-params
 ```
-- Change **only** `CorsOrigin`. Press Enter on everything else to keep the saved answers.
-- Use `--guided` rather than `--parameter-overrides CorsOrigin=...`: that flag replaces
-  the saved overrides, and would drop `AlertEmail`.
+- `--parameter-overrides` **replaces** the saved list for that run, so give all 6 values.
+- `--save-params` writes them to `samconfig.toml`, so a later plain `sam deploy` keeps the
+  Amplify origin instead of putting `localhost:5173` back.
+- Phase 9 used exactly this, with `CorsOrigin=https://aws-winter-eqfum9.amplify.app`
+  (Amplify's newer `*.amplify.app` domain: use exactly what the browser shows).
 
 Expected: a change set that **modifies** `HttpApi`, `ProofBucket` (its CORS) and the
 functions' environment, then `Successfully created/updated stack`.
 
 Then record the origin in `.env.aws`:
 ```
-npm run outputs:env -- --cors-origin https://main.d1abc2def3.amplifyapp.com
+npm run outputs:env -- --cors-origin <AMPLIFY_URL>
+npm run smoke:aws -- --origin <AMPLIFY_URL>      # 30 checks incl. CORS from that origin
 ```
 
 ## 8. Smoke test in the browser
@@ -209,8 +212,8 @@ books balance.
 
 | Path | How | Use when |
 | --- | --- | --- |
-| **Browser burst** (default) | Try as Volunteer or Admin → Proof Lab → fire the 20 claims. The page signs `lab-runner` in on a separate in-memory session and fires 20 parallel `POST /claims`. That is 20 HTTP requests, so up to 20 Lambda instances at once. | Lambda concurrency quota ≥ about 25 (step 0.3) |
-| **Server burst** | `npm run proof-lab:aws -- --server` (signs in as `demo-admin`, then calls `POST /admin/lab/burst`). The route is admin-only; one Lambda fires the 20 claims with `Promise.all`, as `lab-runner`. | The quota is 10, or the browser burst shows 429/503 |
+| **Server burst** (default on AWS since Phase 9) | Proof Lab → "Fire 20 simultaneous claims" as Volunteer or Admin: one `POST /admin/lab/burst` (admin and volunteer); one Lambda fires the 20 claims with `Promise.all`, as `lab-runner`. CLI: `npm run proof-lab:aws -- --server [--runs 5]` | Always on AWS; required with a quota of 10 |
+| **Browser burst** (local default; option on AWS) | Proof Lab → "Run from this browser instead": the page signs `lab-runner` in on a separate in-memory session and fires 20 parallel `POST /claims`, so up to 20 Lambda instances at once. CLI: `npm run proof-lab:aws [-- --runs 5]` | Lambda concurrency quota ≥ about 25 (step 0.3). Phase 9 with quota 10: 503 ×9–10 in 4 of 5 runs |
 
 - **CLI version of the browser burst:** `npm run proof-lab:aws`, without `--server`.
 - **What a 429 or 503 means:** on the browser path, it means API Gateway or the Lambda
