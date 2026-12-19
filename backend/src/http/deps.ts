@@ -2,6 +2,7 @@ import type {
   Auth,
   Clock,
   Db,
+  Directory,
   IdGen,
   Metrics,
   Notifier,
@@ -10,6 +11,7 @@ import type {
 } from '../ports/index.js';
 import type { JobLogger } from '../core/jobs/index.js';
 import type { SignedFileServer } from './routes/local-storage.js';
+import type { LocalAccounts } from '../adapters/local/local-accounts.js';
 
 /**
  * Everything the HTTP layer is allowed to touch. Routes stay thin:
@@ -22,6 +24,8 @@ export interface AppDeps {
   idGen: IdGen;
   metrics: Metrics;
   auth: Auth;
+  /** Where an approved sign-up's role is granted (Cognito groups on AWS). */
+  directory: Directory;
   notifier: Notifier;
   storage: Storage;
   /**
@@ -29,6 +33,11 @@ export interface AppDeps {
    * AWS directly and these routes are not mounted at all.
    */
   files?: SignedFileServer;
+  /**
+   * Local only: email + password accounts standing in for Cognito sign-up.
+   * Absent on AWS, where the /auth/local/* routes are not registered at all.
+   */
+  localAccounts?: LocalAccounts;
   /** How long a CLAIMED claim is held before expiry can reclaim it. */
   claimTtlSeconds: number;
   /** Lifetime of a proof upload URL. Spec: 5 minutes. */

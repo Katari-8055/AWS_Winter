@@ -16,6 +16,30 @@ export interface Principal {
   name?: string;
 }
 
+/**
+ * Who a genuine token belongs to, whether or not it carries a role yet.
+ *
+ * A person who signed up and confirmed their email holds a real token but no
+ * role until an admin approves them. Only the registration routes accept an
+ * Identity; every other route still needs a Principal (exactly one role).
+ */
+export interface Identity {
+  userId: string;
+  /** The provider's username for this account (Cognito `cognito:username`). */
+  loginName: string;
+  /** Present when the provider verified it. */
+  email?: string;
+  /** Set when the token carries exactly one valid role. */
+  principal?: Principal;
+}
+
+/** The email and login name a local account's token carries (as Cognito's does). */
+export interface AccountClaims {
+  email: string;
+  loginName: string;
+  name?: string;
+}
+
 export interface Auth {
   /**
    * Which family of verifier this is. `demo` (HS256, shared secret) is local
@@ -24,8 +48,18 @@ export interface Auth {
   readonly kind: 'demo' | 'external';
   /** Returns the principal, or throws if the token is missing/invalid/expired. */
   verify(token: string): Promise<Principal>;
-  /** Local demo login only; the AWS adapter rejects this. */
-  issueDemoToken?(principal: Principal): Promise<string>;
+  /**
+   * Checks the token exactly as `verify` does (signature, issuer, audience,
+   * expiry) but does not demand a role. Throws only for a bad token.
+   */
+  identify(token: string): Promise<Identity>;
+  /**
+   * Local only; the AWS adapter has none. `account` adds the email and login
+   * name of a local email-and-password account.
+   */
+  issueDemoToken?(principal: Principal, account?: AccountClaims): Promise<string>;
+  /** Local only: a token for a confirmed account that has no role yet. */
+  issueIdentityToken?(userId: string, account: AccountClaims): Promise<string>;
 }
 
 /**

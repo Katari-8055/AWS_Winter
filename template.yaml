@@ -226,15 +226,25 @@ Resources:
 
   # ------------------------------------------------------------ sign-in
   UserPool:
-    # Demo accounts are created by scripts/seed-aws.ts; nobody can sign up.
+    # Demo accounts are created by scripts/seed-aws.ts. Anyone may also sign
+    # up (email + password, a 6-digit code to confirm the email), but a new
+    # user is in NO group: the API answers 403 NO_ROLE until an admin approves
+    # the sign-up, which adds the group and custom:orgId (CognitoRoleGrant).
+    # Every change here updates the pool in place. Do NOT add
+    # UsernameAttributes: that replaces the pool and deletes every user.
     Type: AWS::Cognito::UserPool
     Properties:
       UserPoolName: !Sub '${AWS::StackName}-users'
       AdminCreateUserConfig:
-        AllowAdminCreateUserOnly: true
+        AllowAdminCreateUserOnly: false
+      AutoVerifiedAttributes: [email]
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Your WinterRelief code
+        EmailMessage: 'Your WinterRelief code is {####}. It confirms your email; an admin then reviews your sign-up.'
       AccountRecoverySetting:
         RecoveryMechanisms:
-          - Name: admin_only
+          - Name: verified_email
             Priority: 1
       Policies:
         PasswordPolicy:
@@ -274,8 +284,9 @@ Resources:
         RefreshToken: days
       EnableTokenRevocation: true
       PreventUserExistenceErrors: ENABLED
-      ReadAttributes: [name, custom:orgId]
-      WriteAttributes: [name]
+      # email at sign-up; custom:orgId stays admin-only (not writable here).
+      ReadAttributes: [name, email, email_verified, custom:orgId]
+      WriteAttributes: [name, email]
 
   VolunteerGroup:
     Type: AWS::Cognito::UserPoolGroup
@@ -426,6 +437,14 @@ Resources:
               Effect: Allow
               Action: sns:Publish
               Resource: !Ref AlertTopic
+            # POST /admin/registrations/:userId/approve: set custom:orgId,
+            # then add the user to their role's group. Nothing else in Cognito.
+            - Sid: CognitoRoleGrant
+              Effect: Allow
+              Action:
+                - cognito-idp:AdminUpdateUserAttributes
+                - cognito-idp:AdminAddUserToGroup
+              Resource: !GetAtt UserPool.Arn
 
   # ------------------------------------------------------ scheduled jobs
   # EventBridge Scheduler invokes these. NO reserved concurrency anywhere: a new

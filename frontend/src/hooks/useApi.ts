@@ -25,7 +25,11 @@ import type {
   ClaimStatus,
   ClaimsResponse,
   LedgerResponse,
+  MyRegistrationResponse,
   NotificationsResponse,
+  RegistrationResponse,
+  RegistrationsResponse,
+  RegistrationStatus,
   OrgsResponse,
   PublicStats,
   RequestsResponse,
@@ -55,6 +59,8 @@ export const qk = {
   proof: (claimId: string) => ['proof', claimId] as const,
   adminStock: () => ['stock', 'admin-all'] as const,
   adminDeliveries: () => ['claims', 'admin-deliveries'] as const,
+  myRegistration: () => ['registration', 'me'] as const,
+  registrations: (status: RegistrationStatus) => ['registrations', status] as const,
 };
 
 /** Signs the user out when the API stops accepting their token. */
@@ -481,5 +487,75 @@ export function useWeatherOverride(): UseMutationResult<
       api.setWeatherOverride(area, tempC, { token }),
     // The cold boost feeds the match score, so the board must be re-read.
     onSuccess: () => invalidate(),
+  });
+}
+
+/* ---------------------------------------------------- self-registration */
+
+/**
+ * The caller's own sign-up. Works for a WAITING account (no role yet), whose
+ * token lives in `pending`, as well as a signed-in one. Re-checked every 15 s
+ * so the waiting screen notices an admin's decision on its own.
+ */
+export function useMyRegistration(): UseQueryResult<MyRegistrationResponse> {
+  const { session, pending } = useAuth();
+  const token = pending?.token ?? session?.token;
+  return useQuery({
+    queryKey: [...qk.myRegistration(), token ?? null],
+    queryFn: () => api.getMyRegistration(token!),
+    enabled: Boolean(token),
+    refetchInterval: 15_000,
+  });
+}
+
+/** The admin's queue. Polled like every other admin screen. */
+export function useRegistrations(status: RegistrationStatus): UseQueryResult<RegistrationsResponse> {
+  const token = useAuth().session?.token;
+  const polling = usePollingOptions(Boolean(token));
+
+  const query = useQuery({
+    queryKey: qk.registrations(status),
+    queryFn: () => api.listRegistrations(status, { token }),
+    enabled: Boolean(token),
+    ...polling,
+  });
+
+  useSignOutOn401(query.error);
+  return query;
+}
+
+function useInvalidateRegistrations() {
+  const client = useQueryClient();
+  return async () => {
+    await Promise.all([
+      client.invalidateQueries({ queryKey: ['registrations'] }),
+      // An approval creates an org: the map, lists and counts change.
+      client.invalidateQueries({ queryKey: qk.orgs() }),
+      client.invalidateQueries({ queryKey: qk.notifications() }),
+    ]);
+  };
+}
+
+export function useApproveRegistration(): UseMutationResult<RegistrationResponse, Error, string> {
+  const token = useAuth().session?.token;
+  const invalidate = useInvalidateRegistrations();
+  return useMutation({
+    mutationFn: (userId: string) => api.approveRegistration(userId, { token }),
+    // Invalidate on failure too: a 409 means someone else decided first.
+    onSettled: () => invalidate(),
+  });
+}
+
+export function useRejectRegistration(): UseMutationResult<
+  RegistrationResponse,
+  Error,
+  { userId: string; reason?: string }
+> {
+  const token = useAuth().session?.token;
+  const invalidate = useInvalidateRegistrations();
+  return useMutation({
+    mutationFn: ({ userId, reason }: { userId: string; reason?: string }) =>
+      api.rejectRegistration(userId, reason, { token }),
+    onSettled: () => invalidate(),
   });
 }

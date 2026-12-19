@@ -22,7 +22,14 @@ import type {
   DemoLoginResponse,
   HealthResponse,
   LedgerResponse,
+  LocalCodeResponse,
+  LocalLoginResponse,
   MarkReadResponse,
+  MyRegistrationResponse,
+  RegistrationInput,
+  RegistrationResponse,
+  RegistrationsResponse,
+  RegistrationStatus,
   NotificationsResponse,
   OrgsResponse,
   ProofDownloadResponse,
@@ -179,6 +186,105 @@ export function getMe(token: string, options: RequestOptions = {}) {
     ...options,
     token,
   });
+}
+
+/* --------------------------------------- local accounts (APP_ENV=local only) */
+
+export function localSignUp(
+  input: { email: string; password: string; name: string },
+  options: RequestOptions = {},
+): Promise<LocalCodeResponse> {
+  return apiRequest<LocalCodeResponse>('/auth/local/signup', {
+    ...options,
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function localResendCode(email: string, options: RequestOptions = {}) {
+  return apiRequest<LocalCodeResponse>('/auth/local/resend', {
+    ...options,
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export function localConfirm(email: string, code: string, options: RequestOptions = {}) {
+  return apiRequest<{ confirmed: boolean }>('/auth/local/confirm', {
+    ...options,
+    method: 'POST',
+    body: { email, code },
+  });
+}
+
+export function localLogin(email: string, password: string, options: RequestOptions = {}) {
+  return apiRequest<LocalLoginResponse>('/auth/local/login', {
+    ...options,
+    method: 'POST',
+    body: { email, password },
+  });
+}
+
+export function localRefresh(token: string, options: RequestOptions = {}) {
+  return apiRequest<LocalLoginResponse>('/auth/local/refresh', {
+    ...options,
+    method: 'POST',
+    body: {},
+    token,
+  });
+}
+
+/* ---------------------------------------------------------- registration */
+
+export function getMyRegistration(
+  token: string,
+  options: RequestOptions = {},
+): Promise<MyRegistrationResponse> {
+  return apiRequest<MyRegistrationResponse>('/registrations/me', { ...options, token });
+}
+
+export function submitRegistration(
+  input: RegistrationInput,
+  token: string,
+  options: RequestOptions = {},
+): Promise<RegistrationResponse> {
+  return apiRequest<RegistrationResponse>('/registrations', {
+    ...options,
+    method: 'POST',
+    body: input,
+    token,
+  });
+}
+
+export function listRegistrations(
+  status: RegistrationStatus,
+  options: RequestOptions = {},
+): Promise<RegistrationsResponse> {
+  return apiRequest<RegistrationsResponse>('/admin/registrations', {
+    ...options,
+    query: { status },
+  });
+}
+
+export function approveRegistration(
+  userId: string,
+  options: RequestOptions = {},
+): Promise<RegistrationResponse> {
+  return apiRequest<RegistrationResponse>(
+    `/admin/registrations/${encodeURIComponent(userId)}/approve`,
+    { ...options, method: 'POST', body: {} },
+  );
+}
+
+export function rejectRegistration(
+  userId: string,
+  reason: string | undefined,
+  options: RequestOptions = {},
+): Promise<RegistrationResponse> {
+  return apiRequest<RegistrationResponse>(
+    `/admin/registrations/${encodeURIComponent(userId)}/reject`,
+    { ...options, method: 'POST', body: reason ? { reason } : {} },
+  );
 }
 
 export function getHealth(options: RequestOptions = {}): Promise<HealthResponse> {

@@ -17,6 +17,7 @@ import {
   notificationSchema,
   orgSchema,
   parseRow,
+  registrationSchema,
   requestSchema,
   statsSchema,
   stockSchema,
@@ -30,6 +31,7 @@ import type {
   LedgerRow,
   Notification,
   Org,
+  Registration,
   Request,
   Stats,
   Stock,
@@ -48,6 +50,7 @@ export const ENTITY = {
   activity: 'ACTIVITY',
   area: 'AREA',
   stats: 'STATS',
+  registration: 'REGISTRATION',
 } as const;
 
 /** DynamoDB rejects undefined attribute values; drop them rather than write nulls. */
@@ -146,6 +149,16 @@ export function statsToRow(s: Stats): DbItem {
   return compact({ ...k.statsKey(), entity: ENTITY.stats, ...s });
 }
 
+/** The status partition of GSI2 follows the status, so the admin queue is one query. */
+export function registrationToRow(r: Registration): DbItem {
+  return compact({
+    ...k.registrationKey(r.userId),
+    ...k.registrationGsi2(r.status, r.createdAt, r.userId),
+    entity: ENTITY.registration,
+    ...r,
+  });
+}
+
 /* -------------------------------------------------------------- readers */
 
 export const rowToOrg = (row: unknown): Org => parseRow(orgSchema, row, 'org');
@@ -164,3 +177,5 @@ export const rowToActivity = (row: unknown): ActivityEntry =>
 export const rowToAreaWeather = (row: unknown): AreaWeather =>
   parseRow(areaWeatherSchema, row, 'areaWeather');
 export const rowToStats = (row: unknown): Stats => parseRow(statsSchema, row, 'stats');
+export const rowToRegistration = (row: unknown): Registration =>
+  parseRow(registrationSchema, row, 'registration');

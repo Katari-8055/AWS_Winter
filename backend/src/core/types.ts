@@ -81,6 +81,56 @@ export interface User {
   sample?: boolean;
 }
 
+/**
+ * Self-registration (sign up > email code > admin approval).
+ *
+ * Admin is never a registration role: nobody can sign themselves up as admin.
+ */
+export type RegistrationRole = 'volunteer' | 'shelter' | 'centre';
+export const REGISTRATION_ROLES: readonly RegistrationRole[] = [
+  'volunteer',
+  'shelter',
+  'centre',
+] as const;
+
+/**
+ * Stored, unlike a request's status: it records an admin's DECISION, which
+ * nothing else can derive.
+ */
+export type RegistrationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface Registration {
+  /** The identity provider's user id (Cognito `sub`). Opaque. */
+  userId: string;
+  /**
+   * The name the identity provider knows the account by (Cognito username),
+   * from the verified token. Needed to grant the role on approval.
+   */
+  loginName: string;
+  /** From the verified token, never the body. */
+  email: string;
+  role: RegistrationRole;
+  /** The person's own name. */
+  name: string;
+  phone: string;
+  /** Locality, e.g. "Okhla". For a shelter it drives the cold factor. */
+  area: string;
+  lat: number;
+  lng: number;
+  /** Centre and shelter only. */
+  orgName?: string;
+  address?: string;
+  status: RegistrationStatus;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt?: string;
+  /** The admin who decided. */
+  decidedBy?: string;
+  rejectReason?: string;
+  /** Set on approval for a centre or shelter: the org this user now acts for. */
+  orgId?: string;
+}
+
 export interface CatalogItem {
   itemId: string;
   nameEn: string;

@@ -10,10 +10,21 @@
  * throwaway demo password the build carries. Still labelled demo accounts.
  */
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { Building2, HeartHandshake, ShieldCheck, Snowflake, Truck } from 'lucide-react';
+import { Link, useLocation, useNavigate, Navigate } from 'react-router-dom';
+import {
+  Building2,
+  CircleCheck,
+  HeartHandshake,
+  LogIn,
+  ShieldCheck,
+  Snowflake,
+  Truck,
+  UserPlus,
+} from 'lucide-react';
+import { ApiError } from '../api/client.js';
+import { Field, inputClass } from '../components/Field.jsx';
 import type { LucideIcon } from 'lucide-react';
 import type { Role } from '../api/types.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -73,9 +84,102 @@ const ACCOUNTS: DemoAccount[] = [
   },
 ];
 
+/**
+ * Email + password, for people who signed up. Ends at their home if approved,
+ * or at the waiting screen if not; "confirm your email first" goes to the code.
+ */
+function AccountSignIn({ from }: { from: string | undefined }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { signInWithPassword } = useAuth();
+  const state = location.state as { email?: string; confirmed?: boolean } | null;
+  const [email, setEmail] = useState(state?.email ?? '');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await signInWithPassword(email.trim().toLowerCase(), password);
+      if (result.kind === 'session') {
+        navigate(from ?? HOME_FOR[result.session.role], { replace: true });
+      } else {
+        navigate('/pending', { replace: true });
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'NOT_CONFIRMED') {
+        navigate(`/signup?confirm=${encodeURIComponent(email.trim().toLowerCase())}`);
+        return;
+      }
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={(e) => void onSubmit(e)} className="space-y-3" noValidate>
+      <h2 className="text-lg font-extrabold tracking-tight text-ink">{t('login.accountTitle')}</h2>
+      {state?.confirmed ? (
+        <p className="inline-flex items-center gap-2 text-sm font-semibold text-accent-green" role="status">
+          <CircleCheck className="h-4 w-4" aria-hidden="true" />
+          {t('login.confirmedNotice')}
+        </p>
+      ) : null}
+      <Field label={t('signup.fields.email')}>
+        {({ id }) => (
+          <input
+            id={id}
+            className={inputClass}
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field label={t('signup.fields.password')}>
+        {({ id }) => (
+          <input
+            id={id}
+            className={inputClass}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        )}
+      </Field>
+      {error ? <ErrorText error={error} /> : null}
+      <Button
+        type="submit"
+        className="w-full"
+        busy={busy}
+        busyLabel={t('login.signingIn')}
+        disabled={busy || !email.trim() || !password}
+      >
+        <LogIn className="h-4 w-4" aria-hidden="true" />
+        {t('login.signInButton')}
+      </Button>
+      <p className="text-center text-sm text-ink-soft">
+        {t('login.newHere')}{' '}
+        <Link to="/signup" className="inline-flex items-center gap-1 font-semibold text-accent-blue hover:underline">
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+          {t('login.createAccount')}
+        </Link>
+      </p>
+    </form>
+  );
+}
+
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { session, restoring, signIn, client } = useAuth();
+  const { session, pending: waiting, restoring, signIn, client } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [pending, setPending] = useState<string | null>(null);
@@ -83,6 +187,7 @@ export default function LoginPage() {
 
   if (restoring) return <FullPageSpinner label={t('login.signingIn')} />;
   if (session) return <Navigate to={HOME_FOR[session.role]} replace />;
+  if (waiting) return <Navigate to="/pending" replace />;
 
   const from = (location.state as { from?: string } | null)?.from;
 
@@ -145,6 +250,16 @@ export default function LoginPage() {
         </div>
 
         <div className="mx-auto mt-6 w-full max-w-md lg:my-auto">
+          {client.accounts ? (
+            <>
+              <AccountSignIn from={from} />
+              <div className="my-7 flex items-center gap-3 text-xs font-semibold uppercase tracking-wide text-ink-soft">
+                <span className="h-px flex-1 bg-line" aria-hidden="true" />
+                {t('login.orDemo')}
+                <span className="h-px flex-1 bg-line" aria-hidden="true" />
+              </div>
+            </>
+          ) : null}
           <h2 className="text-lg font-extrabold tracking-tight text-ink">
             {t('login.pickAccount')}
           </h2>

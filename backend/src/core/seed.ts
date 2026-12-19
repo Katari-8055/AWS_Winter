@@ -13,7 +13,7 @@
  * changed createdAt updates the row in place.
  */
 
-import type { BatchOp, Db } from '../ports/db.js';
+import type { BatchOp, Db, DbItem } from '../ports/db.js';
 import * as k from './keys.js';
 import {
   activityToRow,
@@ -475,7 +475,37 @@ export async function readSeededUserIds(db: Db): Promise<Partial<Record<DemoUser
   return out;
 }
 
+/**
+ * Rows a demo reset must NOT throw away: the people who signed up for real.
+ *
+ *   - every registration (pending, approved, rejected),
+ *   - every local email + password account (APP_ENV=local),
+ *   - every USER and ORG row that is not sample or Proof Lab data.
+ *
+ * Their operational data (stock, requests, claims, ledger, alerts) is reset
+ * with everyone else's: a reset is back to the demo, not a backup.
+ */
+export async function accountsToKeep(db: Db): Promise<DbItem[]> {
+  const real = (row: DbItem) => row.sample !== true && row.lab !== true;
+  const lists = await Promise.all([
+    ...(['PENDING', 'APPROVED', 'REJECTED'] as const).map((status) =>
+      db.queryAll({ index: 'GSI2', pk: k.registrationsPartition(status) }),
+    ),
+    db.queryAll({ index: 'GSI2', pk: k.LOCAL_ACCOUNTS_PARTITION }),
+    ...(['volunteer', 'shelter', 'centre', 'admin'] as const).map(async (role) =>
+      (await db.queryAll({ index: 'GSI2', pk: k.usersOfRolePartition(role) })).filter(real),
+    ),
+    ...(['centre', 'shelter'] as const).map(async (type) =>
+      (await db.queryAll({ index: 'GSI2', pk: k.orgsOfTypePartition(type) })).filter(real),
+    ),
+  ]);
+  return lists.flat();
+}
+
 export async function resetDemoData(db: Db, options: SeedOptions = {}): Promise<SeedSummary> {
+  const keep = await accountsToKeep(db);
   await db.deleteAll();
-  return seedDemoData(db, options);
+  const summary = await seedDemoData(db, options);
+  if (keep.length > 0) await db.batchWrite(keep.map((item) => ({ kind: 'put' as const, item })));
+  return summary;
 }

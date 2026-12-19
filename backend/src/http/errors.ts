@@ -28,6 +28,14 @@ const STATUS: Record<DomainErrorCode, number> = {
   FORBIDDEN: 403,
   INVALID_INPUT: 400,
   LAB_NOT_SEEDED: 409,
+  REGISTRATION_NOT_FOUND: 404,
+  REGISTRATION_EXISTS: 409,
+  REGISTRATION_DECIDED: 409,
+  ALREADY_HAS_ROLE: 409,
+  EMAIL_NOT_VERIFIED: 403,
+  // The table is right; the identity provider is not reachable or refused.
+  // Retrying the approval is safe and finishes the job.
+  DIRECTORY_FAILED: 502,
 };
 
 export function statusFor(code: DomainErrorCode): number {

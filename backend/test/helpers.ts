@@ -87,13 +87,16 @@ import { ulidIdGen } from '../src/adapters/local/ulid-id-gen.js';
 import type { Clock } from '../src/ports/clock.js';
 import type { IdGen } from '../src/ports/id-gen.js';
 import type { Metrics } from '../src/ports/metrics.js';
-import type { Auth, Principal, Role } from '../src/ports/auth.js';
+import type { Auth, Identity, Principal, Role } from '../src/ports/auth.js';
 import type { Notifier, OutboundNotification } from '../src/ports/notifier.js';
 import type { Storage } from '../src/ports/storage.js';
 import type { WeatherSource } from '../src/ports/weather.js';
 import { LocalStorage } from '../src/adapters/local/storage.js';
 import { LocalNotifier } from '../src/adapters/local/notifier.js';
 import { MockWeather } from '../src/adapters/local/mock-weather.js';
+import { LocalDirectory } from '../src/adapters/local/directory.js';
+import { LocalAccounts } from '../src/adapters/local/local-accounts.js';
+import type { Directory } from '../src/ports/directory.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -157,6 +160,11 @@ export interface TestApp {
   mockWeather: MockWeather;
   /** Lines the jobs logged during this test. */
   jobLogs: string[];
+  /** The directory the app grants roles through (a LocalDirectory unless overridden). */
+  directory: Directory;
+  /** Local accounts (APP_ENV=local only); "emails" are captured in `mailLog`. */
+  localAccounts?: LocalAccounts;
+  mailLog: string[];
   /** Bearer token for one of the seeded demo users. */
   tokenFor: (principal: Principal) => Promise<string>;
   /** `Authorization` header for a seeded demo user id + role. */
@@ -190,6 +198,8 @@ export async function makeTestApp(options: {
   setWeatherOverride?: AppDepsOverride;
   /** Capture request logs (level info) instead of silencing them. */
   logStream?: NodeJS.WritableStream;
+  /** Defaults to a LocalDirectory; override to inject a failing provider. */
+  directory?: Directory;
 }): Promise<TestApp> {
   // APP_ENV=aws must never see the demo verifier (buildApp refuses it), so an
   // aws-mode test app gets the RS256 stand-in for Cognito instead.
@@ -209,6 +219,12 @@ export async function makeTestApp(options: {
   const weather = options.weather ?? mockWeather;
   // Captured rather than printed, so a test can assert a job logged a failure.
   const jobLogs: string[] = [];
+  const directory = options.directory ?? new LocalDirectory();
+  const mailLog: string[] = [];
+  const localAccounts =
+    (options.env ?? 'local') === 'local'
+      ? new LocalAccounts({ db: options.db, clock, idGen, log: (m) => mailLog.push(m) })
+      : undefined;
 
   const app = await buildApp({
     deps: {
@@ -218,6 +234,8 @@ export async function makeTestApp(options: {
       idGen,
       metrics,
       auth,
+      directory,
+      ...(localAccounts ? { localAccounts } : {}),
       notifier,
       storage: options.storage ?? storage,
       ...(options.serveFiles === false ? {} : { files: storage }),
@@ -252,6 +270,9 @@ export async function makeTestApp(options: {
     storage,
     mockWeather,
     jobLogs,
+    directory,
+    ...(localAccounts ? { localAccounts } : {}),
+    mailLog,
     tokenFor,
     authHeader,
     close: async () => {
@@ -385,6 +406,10 @@ export function makeExternalTestAuth(): {
       } catch {
         throw new Error('Invalid token');
       }
+    },
+    async identify(token: string): Promise<Identity> {
+      const principal = await auth.verify(token);
+      return { userId: principal.userId, loginName: principal.userId, principal };
     },
   };
   const issue = async (principal: Principal): Promise<string> =>

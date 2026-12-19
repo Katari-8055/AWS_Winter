@@ -52,6 +52,7 @@ function depsFor(env: 'local' | 'aws', auth: Auth): AppDeps {
     idGen: explode as never,
     metrics: explode as never,
     auth,
+    directory: explode as never,
     notifier: explode as never,
     storage: explode as never,
     claimTtlSeconds: 900,
@@ -172,7 +173,10 @@ describe('buildApp on AWS', () => {
     // 31 AWS routes (no demo-login, no local-storage) minus the public /health.
     // Phase 8: + POST /admin/lab/burst (29 -> 30), the same route the matrix
     // test counts (33 -> 34). Still an exact count, still every route probed.
-    expect(protectedRoutes.length).toBe(30);
+    // Self sign-up: + GET /registrations/me, POST /registrations, and the
+    // admin list / approve / reject (30 -> 35). The 5 /auth/local/* routes
+    // exist only on APP_ENV=local, so they are not here.
+    expect(protectedRoutes.length).toBe(35);
 
     const wrong: string[] = [];
     for (const r of protectedRoutes) {

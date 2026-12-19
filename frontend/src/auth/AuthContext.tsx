@@ -17,7 +17,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { AuthClient, Session } from './AuthClient.js';
+import type { AuthClient, PendingAccount, Session, SignInResult } from './AuthClient.js';
 import { clearAllClaimIds } from '../lib/claim-key.js';
 import { QueryClientContext } from '@tanstack/react-query';
 import { makeAuthClient } from './makeAuthClient.js';
@@ -27,6 +27,15 @@ export interface AuthState {
   /** True until the stored token has been checked with the server. */
   restoring: boolean;
   signIn: (handle: string) => Promise<Session>;
+  /**
+   * Signed in with a real account that an admin has not approved yet. Only the
+   * sign-up and "waiting" screens use it; it opens nothing else.
+   */
+  pending: PendingAccount | null;
+  /** Email + password. Ends in a session (approved) or `pending`. */
+  signInWithPassword: (email: string, password: string) => Promise<SignInResult>;
+  /** Asks the identity provider again: picks up an approval since sign-in. */
+  refreshAccount: () => Promise<SignInResult | null>;
   signOut: () => void;
   /** Called by the query layer when the API says the token is no longer good. */
   onUnauthenticated: () => void;
@@ -50,6 +59,7 @@ export function AuthProvider({
   // Optional: a test may render the provider without a query client.
   const queryClient = useContext(QueryClientContext);
   const [session, setSession] = useState<Session | null>(initialSession ?? null);
+  const [pending, setPending] = useState<PendingAccount | null>(null);
   const [restoring, setRestoring] = useState(initialSession === undefined);
   const mounted = useRef(true);
 
@@ -66,8 +76,13 @@ export function AuthProvider({
 
     void authClient
       .restore()
-      .then((restored) => {
-        if (!cancelled) setSession(restored);
+      .then(async (restored) => {
+        if (cancelled) return;
+        setSession(restored);
+        if (!restored && authClient.accounts) {
+          const waiting = await authClient.accounts.restorePending().catch(() => null);
+          if (!cancelled) setPending(waiting);
+        }
       })
       .catch(() => {
         if (!cancelled) setSession(null);
@@ -84,14 +99,50 @@ export function AuthProvider({
   const signIn = useCallback(
     async (handle: string) => {
       const next = await authClient.signIn(handle);
-      if (mounted.current) setSession(next);
+      if (mounted.current) {
+        setPending(null);
+        setSession(next);
+      }
       return next;
     },
     [authClient],
   );
 
+  const apply = useCallback((result: SignInResult | null) => {
+    if (!mounted.current) return;
+    if (!result) {
+      setSession(null);
+      setPending(null);
+    } else if (result.kind === 'session') {
+      setPending(null);
+      setSession(result.session);
+    } else {
+      setSession(null);
+      setPending(result.account);
+    }
+  }, []);
+
+  const signInWithPassword = useCallback(
+    async (email: string, password: string) => {
+      if (!authClient.accounts) throw new Error('This build cannot sign in with a password.');
+      const result = await authClient.accounts.signInWithPassword(email, password);
+      apply(result);
+      return result;
+    },
+    [authClient, apply],
+  );
+
+  const refreshAccount = useCallback(async () => {
+    if (!authClient.accounts) return null;
+    const result = await authClient.accounts.refresh();
+    // A failed refresh leaves things as they are; a signed-out answer clears.
+    if (result) apply(result);
+    return result;
+  }, [authClient, apply]);
+
   const signOut = useCallback(() => {
     authClient.signOut();
+    setPending(null);
     // The next account in this tab must not inherit a half-used idempotency key.
     clearAllClaimIds();
     // Nor another account's cached requests, claims or stock (Phase 8).
@@ -115,11 +166,14 @@ export function AuthProvider({
       session,
       restoring,
       signIn,
+      pending,
+      signInWithPassword,
+      refreshAccount,
       signOut,
       onUnauthenticated: signOut,
       client: authClient,
     }),
-    [session, restoring, signIn, signOut, authClient],
+    [session, restoring, signIn, pending, signInWithPassword, refreshAccount, signOut, authClient],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

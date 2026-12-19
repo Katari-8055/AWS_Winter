@@ -22,6 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DynamoDb } from '../src/adapters/local/db.js';
 import { buildApp, type RegisteredRoute } from '../src/http/app.js';
 import { resetDemoData } from '../src/core/seed.js';
+import { registrationToRow } from '../src/core/rows.js';
 import type { Principal } from '../src/ports/auth.js';
 import { makeExternalTestAuth, makeTestApp, makeTestDb, type TestApp } from './helpers.js';
 import type { LocalStorage } from '../src/adapters/local/storage.js';
@@ -30,6 +31,8 @@ import { makeCognitoTestKit } from './cognito-tokens.js';
 export type MatrixMode = 'local' | 'aws';
 
 const NOW_SEED = { now: new Date().toISOString() };
+/** Meets the Cognito password policy the local accounts copy. */
+const MX_PASSWORD = 'MatrixPassw0rd!';
 const MATRIX = fileURLToPath(new URL('../../docs/AUTH_MATRIX.md', import.meta.url));
 
 const CALLERS = ['volunteer', 'shelter', 'centre', 'admin', 'anonymous'] as const;
@@ -157,6 +160,8 @@ export function describeAuthMatrix(mode: MatrixMode): void {
           idGen: unused as never,
           metrics: unused as never,
           auth: t.auth,
+          directory: unused as never,
+          localAccounts: unused as never,
           notifier: unused as never,
           storage: unused as never,
           files: unused as never,
@@ -230,6 +235,50 @@ export function describeAuthMatrix(mode: MatrixMode): void {
         return id;
       }
 
+      /** A request with no token at all (the local account routes ignore one anyway). */
+      async function anonymous(method: string, url: string, payload: unknown) {
+        const res = await t.app.inject({ method: method as 'POST', url, payload: payload as object });
+        if (res.statusCode >= 300) {
+          throw new Error(`fixture step ${method} ${url} -> ${res.statusCode} ${res.body}`);
+        }
+        return res.json();
+      }
+
+      /** Signs up a local account; returns the emailed code. */
+      async function localSignUp(email = `mx-${++n}@example.test`): Promise<string> {
+        const body = await anonymous('POST', '/auth/local/signup', {
+          email,
+          password: MX_PASSWORD,
+          name: 'Matrix Person',
+        });
+        return mode === 'local' ? (body.devCode as string) : email;
+      }
+
+      /** A PENDING sign-up, written straight to the table. */
+      async function pendingRegistration(): Promise<string> {
+        const userId = `mx-reg-${++n}`;
+        const now = new Date().toISOString();
+        await db.put(
+          registrationToRow({
+            userId,
+            loginName: userId,
+            email: `${userId}@example.test`,
+            role: 'shelter',
+            name: 'Matrix Person',
+            phone: '+91 98100 00000',
+            area: 'Okhla',
+            lat: 28.53,
+            lng: 77.27,
+            orgName: 'Matrix Shelter',
+            address: '1 Matrix Road',
+            status: 'PENDING',
+            createdAt: now,
+            updatedAt: now,
+          }),
+        );
+        return userId;
+      }
+
       /* --------------------------------------------------------------- probes */
 
       const simple = (method: string, url: string, payload?: unknown): Probe => ({
@@ -240,6 +289,70 @@ export function describeAuthMatrix(mode: MatrixMode): void {
         'GET /health -': simple('GET', '/health'),
         'POST /auth/demo-login -': simple('POST', '/auth/demo-login', { userId: 'vol-demo' }),
         'GET /auth/me -': simple('GET', '/auth/me'),
+        'POST /auth/local/signup -': {
+          fire: (_ctx, caller) => ({
+            method: 'POST',
+            url: '/auth/local/signup',
+            payload: { email: `mx-${caller}-${++n}@example.test`, password: MX_PASSWORD, name: 'Matrix Person' },
+          }),
+        },
+        'POST /auth/local/resend -': {
+          setup: async () => {
+            // localSignUp returns the code, not the email: pick the email here.
+            const email = `mx-resend-${++n}@example.test`;
+            await localSignUp(email);
+            return { email };
+          },
+          fire: (ctx) => ({ method: 'POST', url: '/auth/local/resend', payload: { email: ctx.email } }),
+        },
+        'POST /auth/local/confirm -': {
+          setup: async () => {
+            const email = `mx-confirm-${++n}@example.test`;
+            const code = await localSignUp(email);
+            return { email, code };
+          },
+          fire: (ctx) => ({
+            method: 'POST',
+            url: '/auth/local/confirm',
+            payload: { email: ctx.email, code: ctx.code },
+          }),
+        },
+        'POST /auth/local/login -': {
+          setup: async () => {
+            const email = `mx-login-${++n}@example.test`;
+            const code = await localSignUp(email);
+            await anonymous('POST', '/auth/local/confirm', { email, code });
+            return { email };
+          },
+          fire: (ctx) => ({
+            method: 'POST',
+            url: '/auth/local/login',
+            payload: { email: ctx.email, password: MX_PASSWORD },
+          }),
+        },
+        'POST /auth/local/refresh -': simple('POST', '/auth/local/refresh', {}),
+        'GET /registrations/me -': simple('GET', '/registrations/me'),
+        'POST /registrations -': simple('POST', '/registrations', {
+          role: 'volunteer',
+          name: 'Matrix Person',
+          phone: '+91 98100 00000',
+          area: 'Okhla',
+          lat: 28.53,
+          lng: 77.27,
+        }),
+        'GET /admin/registrations -': simple('GET', '/admin/registrations'),
+        'POST /admin/registrations/:userId/approve pending': {
+          setup: async () => ({ id: await pendingRegistration() }),
+          fire: (ctx) => ({ method: 'POST', url: `/admin/registrations/${ctx.id}/approve`, payload: {} }),
+        },
+        'POST /admin/registrations/:userId/reject pending': {
+          setup: async () => ({ id: await pendingRegistration() }),
+          fire: (ctx) => ({
+            method: 'POST',
+            url: `/admin/registrations/${ctx.id}/reject`,
+            payload: { reason: 'matrix' },
+          }),
+        },
         'GET /activity -': simple('GET', '/activity'),
         'GET /stats -': simple('GET', '/stats'),
         'GET /catalog -': simple('GET', '/catalog'),
@@ -405,7 +518,8 @@ export function describeAuthMatrix(mode: MatrixMode): void {
               .map((r) => `${r.method} ${r.url}`),
           );
           const documented = new Set(rows.map((r) => `${r.method} ${r.path}`));
-          expect(registered.size, 'registered routes (local)').toBe(34); // Phase 8: + POST /admin/lab/burst
+          // Phase 8: + POST /admin/lab/burst. Registration: + 5 shared, + 5 local accounts.
+          expect(registered.size, 'registered routes (local)').toBe(44);
           expect(
             [...registered].filter((r) => !documented.has(r)),
             'registered but not in the matrix',
@@ -466,18 +580,25 @@ export function describeAuthMatrix(mode: MatrixMode): void {
           mode === 'aws'
             ? [
                 'POST /auth/demo-login -',
+                'POST /auth/local/signup -',
+                'POST /auth/local/resend -',
+                'POST /auth/local/confirm -',
+                'POST /auth/local/login -',
+                'POST /auth/local/refresh -',
                 'PUT /local-storage/* unsigned',
                 'GET /local-storage/* unsigned',
               ]
             : [],
         );
-      }, 900_000);
+        // Every row wipes and reseeds the table, so the budget grows with the
+        // matrix: about 30 s a row on a busy DynamoDB Local, never under 15 min.
+      }, Math.max(900_000, rows.length * 30_000));
 
       it.skipIf(mode === 'aws')(
         'on APP_ENV=aws exactly the "local only" rows are absent',
         async () => {
           const awsRoutes: RegisteredRoute[] = [];
-          const { files: _localOnly, ...shared } = localDepsFor();
+          const { files: _localOnly, localAccounts: _localAccounts, ...shared } = localDepsFor();
           const awsApp = await buildApp({
             deps: { ...shared, env: 'aws', auth: makeExternalTestAuth().auth },
             logLevel: 'silent',

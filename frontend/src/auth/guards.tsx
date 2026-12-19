@@ -22,10 +22,12 @@ export const HOME_FOR: Record<Role, string> = {
 };
 
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { session, restoring } = useAuth();
+  const { session, pending, restoring } = useAuth();
   const location = useLocation();
 
   if (restoring) return <FullPageSpinner label="Checking your session" />;
+  // Signed up but not approved: the waiting screen is the only place to go.
+  if (!session && pending) return <Navigate to="/pending" replace />;
   if (!session) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   return <>{children}</>;
 }

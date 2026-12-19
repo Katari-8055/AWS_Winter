@@ -31,6 +31,9 @@ import { makeCognitoAuth } from './adapters/aws/cognito-auth.js';
 import { makeS3Storage } from './adapters/aws/storage.js';
 import { makeSnsNotifier } from './adapters/aws/notifier.js';
 import { makeEmfMetrics } from './adapters/aws/emf-metrics.js';
+import { makeCognitoDirectory } from './adapters/aws/cognito-directory.js';
+import { makeLocalDirectory } from './adapters/local/directory.js';
+import { makeLocalAccounts } from './adapters/local/local-accounts.js';
 
 export interface Composition {
   cfg: Config;
@@ -121,6 +124,10 @@ export async function compose(cfg: Config, opts: ComposeOptions = {}): Promise<C
           clientId: need(cfg.COGNITO_CLIENT_ID, 'COGNITO_CLIENT_ID'),
         }),
       }),
+      directory: makeCognitoDirectory({
+        userPoolId: need(cfg.COGNITO_USER_POOL_ID, 'COGNITO_USER_POOL_ID'),
+        region: cfg.AWS_REGION,
+      }),
       notifier: makeSnsNotifier({
         db,
         clock: systemClock,
@@ -148,6 +155,8 @@ export async function compose(cfg: Config, opts: ComposeOptions = {}): Promise<C
       env: 'local',
       metrics: noopMetrics,
       auth: composeAuth(cfg, { warn: (m) => log(m) }),
+      directory: makeLocalDirectory(),
+      localAccounts: makeLocalAccounts({ db, clock: systemClock, idGen: ulidIdGen, log }),
       notifier: makeLocalNotifier({ db, clock: systemClock, idGen: ulidIdGen }),
       storage,
       files: storage,

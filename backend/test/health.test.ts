@@ -6,6 +6,7 @@ import { SequentialIdGen } from '../src/adapters/local/ulid-id-gen.js';
 import { noopMetrics } from '../src/adapters/local/noop-metrics.js';
 import { makeDemoAuth } from '../src/adapters/local/demo-auth.js';
 import type { Db } from '../src/ports/db.js';
+import type { Directory } from '../src/ports/directory.js';
 import type { Notifier } from '../src/ports/notifier.js';
 import type { Storage } from '../src/ports/storage.js';
 import type { WeatherSource } from '../src/ports/weather.js';
@@ -38,6 +39,7 @@ describe('GET /health', () => {
         idGen: new SequentialIdGen(),
         metrics: noopMetrics,
         auth: makeDemoAuth({ secret: 'test-secret-not-a-real-one' }),
+        directory: forbidden<Directory>('the directory'),
         notifier: forbidden<Notifier>('the notifier'),
         storage: forbidden<Storage>('storage'),
         weather: forbidden<WeatherSource>('the weather service'),

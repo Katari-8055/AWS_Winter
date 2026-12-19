@@ -16,16 +16,74 @@
  */
 
 import { decodeJWT } from 'amazon-cognito-identity-js';
-import type { AuthSession, SignInInput, SignInOutput } from 'amazon-cognito-identity-js';
-import { getMe } from '../api/client.js';
+import type {
+  AuthSession,
+  ConfirmSignUpInput,
+  ResendSignUpCodeInput,
+  SignInInput,
+  SignInOutput,
+  SignUpInput,
+} from 'amazon-cognito-identity-js';
+import { ApiError, getMe } from '../api/client.js';
 import type { Role } from '../api/types.js';
-import type { AuthClient, Session } from './AuthClient.js';
+import type {
+  AccountAuth,
+  AuthClient,
+  PendingAccount,
+  Session,
+  SignInResult,
+} from './AuthClient.js';
 
 /** The slice of the SDK's CognitoAuth this client uses, so tests can fake it. */
 export interface CognitoAuthLike {
   signIn(input: SignInInput): Promise<SignInOutput>;
   fetchAuthSession(options?: { forceRefresh?: boolean }): Promise<AuthSession>;
   signOut(): Promise<void>;
+  /** Sign-up (self-registration). Optional so older fakes still type-check. */
+  signUp?(input: SignUpInput): Promise<unknown>;
+  confirmSignUp?(input: ConfirmSignUpInput): Promise<unknown>;
+  resendSignUpCode?(input: ResendSignUpCodeInput): Promise<unknown>;
+}
+
+/**
+ * Cognito's exception names, in words a person can act on. The code is kept
+ * so a screen can react (NOT_CONFIRMED sends them to the code step).
+ */
+const COGNITO_ERRORS: Record<string, [code: string, message: string]> = {
+  UsernameExistsException: [
+    'EMAIL_TAKEN',
+    'An account with this email already exists. Sign in instead.',
+  ],
+  CodeMismatchException: ['BAD_CODE', 'That code is not right. Check the email and try again.'],
+  ExpiredCodeException: ['CODE_EXPIRED', 'That code has expired. Ask for a new code.'],
+  NotAuthorizedException: ['BAD_CREDENTIALS', 'Email or password is not right.'],
+  UserNotFoundException: ['BAD_CREDENTIALS', 'Email or password is not right.'],
+  UserNotConfirmedException: [
+    'NOT_CONFIRMED',
+    'Confirm your email with the code we sent first.',
+  ],
+  LimitExceededException: ['TOO_MANY_ATTEMPTS', 'Too many attempts. Wait a few minutes and try again.'],
+  TooManyRequestsException: ['TOO_MANY_ATTEMPTS', 'Too many attempts. Wait a few minutes and try again.'],
+  TooManyFailedAttemptsException: [
+    'TOO_MANY_ATTEMPTS',
+    'Too many attempts. Wait a few minutes and try again.',
+  ],
+};
+
+export function friendlyCognitoError(err: unknown): Error {
+  const name = (err as { name?: string }).name ?? '';
+  const known = COGNITO_ERRORS[name];
+  if (known) return new ApiError(known[1], undefined, known[0]);
+  if (name === 'InvalidPasswordException' || name === 'InvalidParameterException') {
+    return new ApiError((err as Error).message, undefined, 'INVALID_INPUT');
+  }
+  return err instanceof Error ? err : new Error('Sign-in failed.');
+}
+
+function isNoRole(err: unknown): boolean {
+  return err instanceof ApiError
+    ? err.status === 403 && err.code === 'NO_ROLE'
+    : (err as { status?: number }).status === 403;
 }
 
 export interface CognitoAuthClientOptions {
@@ -150,7 +208,9 @@ export class CognitoAuthClient implements AuthClient {
       const session = await this.sessionFrom(token);
       this.schedule(token);
       return session;
-    } catch {
+    } catch (err) {
+      // Signed up and waiting for an admin: restorePending picks this up.
+      if (isNoRole(err)) return null;
       // The table was reset, or the user lost their group: start clean.
       await this.opts.auth.signOut().catch(() => undefined);
       return null;
@@ -175,4 +235,111 @@ export class CognitoAuthClient implements AuthClient {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+
+  /* ------------------------------------------------- real accounts (sign-up) */
+
+  /**
+   * A session if the token carries a role, else a waiting account. The API
+   * decides (GET /auth/me answers 403 NO_ROLE for a user in no group).
+   */
+  private async resultFrom(idToken: string): Promise<SignInResult> {
+    try {
+      return { kind: 'session', session: await this.sessionFrom(idToken) };
+    } catch (err) {
+      if (!isNoRole(err)) throw err;
+      const claims = decodeJWT(idToken).payload;
+      const email = typeof claims.email === 'string' ? claims.email : null;
+      const account: PendingAccount = {
+        token: idToken,
+        userId: typeof claims.sub === 'string' ? claims.sub : '',
+        email,
+        name: typeof claims.name === 'string' ? claims.name : (email ?? ''),
+      };
+      return { kind: 'pending', account };
+    }
+  }
+
+  private need<K extends 'signUp' | 'confirmSignUp' | 'resendSignUpCode'>(
+    method: K,
+  ): NonNullable<CognitoAuthLike[K]> {
+    const fn = this.opts.auth[method];
+    if (!fn) throw new Error(`This Cognito client cannot ${method}.`);
+    return fn.bind(this.opts.auth) as NonNullable<CognitoAuthLike[K]>;
+  }
+
+  readonly accounts: AccountAuth = {
+    signUp: async ({ email, password, name }) => {
+      try {
+        // The email is the username: one less thing to remember.
+        await this.need('signUp')({
+          username: email,
+          password,
+          options: { userAttributes: { email, name } },
+        });
+      } catch (err) {
+        throw friendlyCognitoError(err);
+      }
+      return {};
+    },
+    confirmSignUp: async (email, code) => {
+      try {
+        await this.need('confirmSignUp')({ username: email, confirmationCode: code });
+      } catch (err) {
+        throw friendlyCognitoError(err);
+      }
+    },
+    resendCode: async (email) => {
+      try {
+        await this.need('resendSignUpCode')({ username: email });
+      } catch (err) {
+        throw friendlyCognitoError(err);
+      }
+      return {};
+    },
+    signInWithPassword: async (email, password) => {
+      const auth = this.opts.auth;
+      const input = { username: email, password };
+      let out: SignInOutput;
+      try {
+        try {
+          out = await auth.signIn(input);
+        } catch (err) {
+          if ((err as { name?: string }).name !== 'UserAlreadyAuthenticatedException') throw err;
+          await auth.signOut();
+          out = await auth.signIn(input);
+        }
+      } catch (err) {
+        throw friendlyCognitoError(err);
+      }
+      if (!out.isSignedIn) {
+        if (out.nextStep.signInStep === 'CONFIRM_SIGN_UP') {
+          throw friendlyCognitoError({ name: 'UserNotConfirmedException' });
+        }
+        throw new Error(`Sign-in needs another step (${out.nextStep.signInStep}).`);
+      }
+      const token = await this.currentIdToken();
+      if (!token) throw new Error('Cognito signed in but returned no ID token.');
+      const result = await this.resultFrom(token);
+      if (result.kind === 'session') this.schedule(token);
+      return result;
+    },
+    refresh: async () => {
+      // forceRefresh: a new ID token carries a group added since sign-in.
+      const token = await this.currentIdToken(true).catch(() => undefined);
+      if (!token) return null;
+      const result = await this.resultFrom(token);
+      if (result.kind === 'session') this.schedule(token);
+      return result;
+    },
+    restorePending: async () => {
+      const token = await this.currentIdToken().catch(() => undefined);
+      if (!token) return null;
+      try {
+        const result = await this.resultFrom(token);
+        return result.kind === 'pending' ? result.account : null;
+      } catch {
+        return null;
+      }
+    },
+  };
 }

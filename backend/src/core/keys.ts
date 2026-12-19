@@ -45,6 +45,9 @@ export const PREFIX = {
   ref: 'REF',
   orgType: 'ORG_',
   role: 'ROLE_',
+  reg: 'REG',
+  regStatus: 'REG_',
+  localAccount: 'LOCALACCT',
 } as const;
 
 export class KeyFormatError extends Error {
@@ -369,6 +372,61 @@ export function parseAreaKey(key: Key): { area: string } {
 
 export function statsKey(): Key {
   return { PK: PARTITION.stats, SK: SORT.global };
+}
+
+/* --------------------------------------------------------- REGISTRATION */
+
+/**
+ * One row per user who signed up: `REG#<userId>` / `META`.
+ *
+ * GSI2 lists them by status for the admin's queue, oldest first:
+ *   GSI2PK = REG_<status>, GSI2SK = <createdAt>#<userId>
+ * A decision moves the row to another status partition in the same write.
+ */
+export function registrationKey(userId: string): Key {
+  return { PK: join(PREFIX.reg, seg(userId, 'userId')), SK: SORT.meta };
+}
+
+export function parseRegistrationKey(key: Key): { userId: string } {
+  const [prefix, userId] = split(key.PK, 2, 'registration PK');
+  expect(prefix, PREFIX.reg, 'registration PK');
+  expect(key.SK, SORT.meta, 'registration SK');
+  return { userId: userId as string };
+}
+
+export function registrationsPartition(status: string): string {
+  return `${PREFIX.regStatus}${seg(status, 'status')}`;
+}
+
+export function registrationGsi2(status: string, createdAt: string, userId: string): Gsi2 {
+  return {
+    GSI2PK: registrationsPartition(status),
+    GSI2SK: join(seg(createdAt, 'createdAt'), seg(userId, 'userId')),
+  };
+}
+
+/* ---------------------------------------------- LOCAL ACCOUNTS (local only) */
+
+/**
+ * Email + password accounts for APP_ENV=local, standing in for Cognito so the
+ * whole sign-up flow runs on a laptop. Keyed by the lower-cased email; GSI2
+ * lists them all so a demo reset can keep them.
+ */
+export function localAccountKey(email: string): Key {
+  return { PK: join(PREFIX.localAccount, seg(email, 'email')), SK: SORT.meta };
+}
+
+export function parseLocalAccountKey(key: Key): { email: string } {
+  const [prefix, email] = split(key.PK, 2, 'local account PK');
+  expect(prefix, PREFIX.localAccount, 'local account PK');
+  expect(key.SK, SORT.meta, 'local account SK');
+  return { email: email as string };
+}
+
+export const LOCAL_ACCOUNTS_PARTITION = 'LOCALACCT_ALL';
+
+export function localAccountGsi2(email: string): Gsi2 {
+  return { GSI2PK: LOCAL_ACCOUNTS_PARTITION, GSI2SK: seg(email, 'email') };
 }
 
 /* ------------------------------------------------------------ GSI types */

@@ -36,6 +36,11 @@ fails `npm run verify`.
 - **Admin passes every ownership check**, but not every role check: an admin cannot claim
   (`POST /claims` is volunteer-only) or read the volunteer task board.
 - Role, user id and org id come ONLY from the verified token (AGENTS.md rule 11).
+- **A token with no role** (signed up, waiting for an admin) is a 403 `NO_ROLE` on every
+  route except `GET /registrations/me` and `POST /registrations`, the only two that accept
+  it. Every caller in the table holds a role, so `POST /registrations` is a 409 for all of
+  them: signing up again never changes an existing role (`backend/test/registration.test.ts`
+  covers the role-less caller).
 
 ## Probes
 
@@ -52,6 +57,7 @@ A probe names the fixture a row is fired at. Ids below are seeded sample data.
 | `confirm-other-shelter`   | `CONFIRMED` on a DELIVERED claim for `shelter-b`                                         |
 | `other-volunteer`         | a proof upload URL for `vol-demo-2`'s IN_TRANSIT claim                                   |
 | `unsigned`                | `/local-storage/proofs/...` with no signature (the bearer token is ignored)              |
+| `pending`                 | a PENDING sign-up written for the row (a fresh user id each time)                        |
 
 ## Matrix
 
@@ -66,6 +72,16 @@ the reset row can be exercised; with it off, an admin gets 404 there (see
 | GET    | /health                      | -                       | 200       | 200     | 200    | 200   | 200       | public; no data                                                                                      |
 | POST   | /auth/demo-login             | -                       | 200       | 200     | 200    | 200   | 200       | **local only**; token ignored; signs in seeded `sample` accounts only                                 |
 | GET    | /auth/me                     | -                       | 200       | 200     | 200    | 200   | 401       | the caller's own token claims                                                                        |
+| POST   | /auth/local/signup           | -                       | 201       | 201     | 201    | 201   | 201       | **local only**; token ignored; creates an unconfirmed email + password account (Cognito's job on AWS) |
+| POST   | /auth/local/resend           | -                       | 200       | 200     | 200    | 200   | 200       | **local only**; token ignored; a new code for an unconfirmed account                                 |
+| POST   | /auth/local/confirm          | -                       | 200       | 200     | 200    | 200   | 200       | **local only**; token ignored; the 6-digit code confirms the email; idempotent                       |
+| POST   | /auth/local/login            | -                       | 200       | 200     | 200    | 200   | 200       | **local only**; token ignored; role in the token only once an admin approved the account             |
+| POST   | /auth/local/refresh          | -                       | 200       | 200     | 200    | 200   | 401       | **local only**; a fresh token for the caller from the table now (role once approved)                |
+| GET    | /registrations/me            | -                       | 200       | 200     | 200    | 200   | 401       | the caller's own sign-up only (id from the token); accepts a token with no role yet                  |
+| POST   | /registrations               | -                       | 409       | 409     | 409    | 409   | 401       | a token with NO role only (else 409); identity and email from the token; never admin                 |
+| GET    | /admin/registrations         | -                       | 403       | 403     | 403    | 200   | 401       | admin only                                                                                           |
+| POST   | /admin/registrations/:userId/approve | pending         | 403       | 403     | 403    | 200   | 401       | admin only; grants the role and creates the org                                                      |
+| POST   | /admin/registrations/:userId/reject  | pending         | 403       | 403     | 403    | 200   | 401       | admin only                                                                                           |
 | GET    | /activity                    | -                       | 200       | 200     | 200    | 200   | 401       | network feed; Proof Lab rows hidden from non-admins                                                  |
 | GET    | /stats                       | -                       | 200       | 200     | 200    | 200   | 401       | network KPIs; no per-org data                                                                        |
 | GET    | /catalog                     | -                       | 200       | 200     | 200    | 200   | 401       | public catalogue                                                                                     |
@@ -114,7 +130,7 @@ the reset row can be exercised; with it off, an admin gets 404 there (see
 ## On AWS
 
 `APP_ENV=aws` registers every row above **except** the ones marked **local only**:
-`POST /auth/demo-login` does not exist (Cognito signs people in), and `/local-storage/*`
+`POST /auth/demo-login` and `/auth/local/*` do not exist (Cognito signs people up and in), and `/local-storage/*`
 does not exist (the browser talks to S3 directly). The test checks this. The demo token
 verifier is refused at startup on AWS, so a token signed with the published local secret
 is a 401 on every protected route (`backend/test/auth-env.test.ts`).

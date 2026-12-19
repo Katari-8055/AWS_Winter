@@ -6,7 +6,7 @@
  * accepted trade for a seeded sample account; Cognito changes this in Phase 6.
  */
 
-import type { Session } from './AuthClient.js';
+import type { PendingAccount, Session } from './AuthClient.js';
 
 const KEY = 'winterrelief.session';
 
@@ -36,6 +36,43 @@ export function writeStoredSession(session: Session): void {
 export function clearStoredSession(): void {
   try {
     window.sessionStorage.removeItem(KEY);
+  } catch {
+    /* nothing to undo */
+  }
+}
+
+/* --------------------------------------------- a sign-in waiting for approval */
+
+const PENDING_KEY = 'winterrelief.pending';
+
+export function readStoredPending(): PendingAccount | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingAccount>;
+    if (!parsed.token || !parsed.userId) return null;
+    return {
+      token: parsed.token,
+      userId: parsed.userId,
+      email: parsed.email ?? null,
+      name: parsed.name ?? '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredPending(account: PendingAccount): void {
+  try {
+    window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(account));
+  } catch {
+    /* see writeStoredSession */
+  }
+}
+
+export function clearStoredPending(): void {
+  try {
+    window.sessionStorage.removeItem(PENDING_KEY);
   } catch {
     /* nothing to undo */
   }

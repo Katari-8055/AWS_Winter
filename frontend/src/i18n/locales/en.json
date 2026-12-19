@@ -26,7 +26,8 @@
     "sections": "Sections",
     "deliveries": "Deliveries",
     "organisations": "Organisations",
-    "demoTools": "Demo tools"
+    "demoTools": "Demo tools",
+    "registrations": "Sign-ups"
   },
   "urgency": {
     "CRITICAL": "Critical",
@@ -75,7 +76,13 @@
     "demoNoticeStrong": "Demo accounts, sample data.",
     "demoNoticeBody": "Every organisation, request and delivery in here is seeded for the demo. Pick a role to look around.",
     "pollingNote": "Alerts are event-driven and checked every 5 seconds.",
-    "taglineLong": "Donated warmth reaches the shelter that needs it most, with a proof trail for every delivery."
+    "taglineLong": "Donated warmth reaches the shelter that needs it most, with a proof trail for every delivery.",
+    "accountTitle": "Sign in with your account",
+    "confirmedNotice": "Email confirmed. Sign in to finish.",
+    "signInButton": "Sign in",
+    "newHere": "New here?",
+    "createAccount": "Create an account",
+    "orDemo": "or try a demo account"
   },
   "board": {
     "title": "Bundles that need a volunteer",
@@ -324,7 +331,22 @@
     "FORBIDDEN": "This account cannot do that.",
     "INVALID_INPUT": "Please check the details and try again.",
     "UNAUTHENTICATED": "Your session has ended. Please sign in again.",
-    "NETWORK": "Could not reach the server. Check that the backend is running."
+    "NETWORK": "Could not reach the server. Check that the backend is running.",
+    "EMAIL_TAKEN": "An account with this email already exists. Sign in instead.",
+    "BAD_CODE": "That code is not right. Check the email and try again.",
+    "CODE_EXPIRED": "That code has expired. Ask for a new code.",
+    "TOO_MANY_ATTEMPTS": "Too many attempts. Ask for a new code or wait a few minutes.",
+    "NOT_CONFIRMED": "Confirm your email with the code we sent first.",
+    "BAD_CREDENTIALS": "Email or password is not right.",
+    "NO_SUCH_ACCOUNT": "No sign-up for this email. Create an account first.",
+    "ALREADY_CONFIRMED": "This email is already confirmed. Sign in instead.",
+    "REGISTRATION_EXISTS": "Your sign-up is already with an admin.",
+    "REGISTRATION_DECIDED": "Another admin already decided on this sign-up.",
+    "REGISTRATION_NOT_FOUND": "That sign-up no longer exists.",
+    "ALREADY_HAS_ROLE": "This account is already approved.",
+    "EMAIL_NOT_VERIFIED": "Confirm your email before sending your details.",
+    "DIRECTORY_FAILED": "Approved, but sign-in access could not be set. Approve again to finish.",
+    "NO_ROLE": "This account is waiting for an admin to approve it."
   },
   "steps": {
     "claimed": "Claimed",
@@ -491,5 +513,153 @@
     "title": "Demo tools",
     "lead": "Controls for presenting the sample data. They act through the same code paths the scheduled jobs use.",
     "weatherSubtitle": "Weather source: {{mode}}. A colder area moves its shelters up the task board."
+  },
+  "signup": {
+    "title": "Create your account",
+    "finishTitle": "Finish your sign-up",
+    "roleLead": "Who are you signing up as? An admin approves every account before it can be used.",
+    "approvalNote": "After you confirm your email, an admin reviews your details. You can sign in once you are approved.",
+    "haveAccount": "Already have an account? Sign in",
+    "unavailable": "Sign-up is not available in this build.",
+    "changeRole": "Change who you are signing up as",
+    "sending": "Sending…",
+    "submit": "Create account",
+    "submitFinish": "Send for approval",
+    "roles": {
+      "volunteer": {
+        "label": "Volunteer",
+        "blurb": "Pick up donations and deliver them to shelters"
+      },
+      "shelter": {
+        "label": "Shelter",
+        "blurb": "Ask for winter items for the people you look after"
+      },
+      "centre": {
+        "label": "Donation centre",
+        "blurb": "List donated stock and hand it to volunteers"
+      }
+    },
+    "detailsTitle": {
+      "volunteer": "Sign up as a volunteer",
+      "shelter": "Sign up a shelter",
+      "centre": "Sign up a donation centre"
+    },
+    "section": {
+      "org": {
+        "shelter": "Your shelter",
+        "centre": "Your donation centre"
+      },
+      "you": "About you",
+      "location": "Location",
+      "account": "Your sign-in"
+    },
+    "fields": {
+      "orgName": {
+        "shelter": "Shelter name",
+        "centre": "Centre name"
+      },
+      "address": "Full address",
+      "addressOptional": "Address (optional)",
+      "name": "Your full name",
+      "phone": "Phone number",
+      "area": "Area or locality",
+      "email": "Email",
+      "password": "Password",
+      "confirm": "Confirm password",
+      "role": "Signing up as"
+    },
+    "hints": {
+      "phone": "The admin may call to check. Include the country code, e.g. +91.",
+      "area": "The neighbourhood, e.g. Okhla. Volunteers see it on every task.",
+      "email": "We send a 6-digit code here to confirm it.",
+      "password": "At least 12 characters, with upper and lower case letters and a number."
+    },
+    "errors": {
+      "name": "Enter a name of at least 2 characters.",
+      "phone": "Enter a phone number of 8 to 20 digits.",
+      "area": "Enter the area (at least 2 characters, no #).",
+      "location": "Tap the map or use your location to set the pin.",
+      "orgName": "Enter the name (at least 2 characters).",
+      "address": "Enter the address (at least 5 characters).",
+      "email": "Enter a valid email address.",
+      "passwordLength": "Use at least 12 characters.",
+      "passwordMix": "Use upper and lower case letters and at least one number.",
+      "confirm": "The two passwords do not match.",
+      "code": "Enter the 6-digit code."
+    },
+    "code": {
+      "title": "Check your email",
+      "lead": "We sent a 6-digit code to {{email}}. Enter it below to confirm your email.",
+      "yourEmail": "your email",
+      "devNotice": "Local demo, no email server. Your code is:",
+      "label": "6-digit code",
+      "resent": "A new code is on its way.",
+      "checking": "Checking…",
+      "submit": "Confirm email",
+      "resend": "Send a new code"
+    },
+    "location": {
+      "unavailable": "This device cannot share its location. Tap the map instead.",
+      "denied": "Location was not shared. Tap the map instead.",
+      "picked": "Pin set at {{lat}}, {{lng}}",
+      "tapMap": "Tap the map to place your pin.",
+      "locating": "Finding you…",
+      "useMine": "Use my location"
+    }
+  },
+  "pending": {
+    "title": "Waiting for approval",
+    "lead": "Thanks for signing up. Your email is confirmed.",
+    "status": "An admin is reviewing your details.",
+    "whatNext": "Once approved you can use WinterRelief straight away. This page checks on its own, or you can check now.",
+    "stillWaiting": "Not approved yet. We will keep checking.",
+    "checking": "Checking…",
+    "check": "Check again",
+    "autoNote": "Checked every 15 seconds while this page is open.",
+    "signOut": "Sign out",
+    "unfinished": {
+      "title": "Finish your sign-up",
+      "body": "Your email is confirmed, but your details were not sent yet. Add them so an admin can approve you.",
+      "action": "Add my details"
+    },
+    "rejected": {
+      "title": "Sign-up not approved",
+      "body": "An admin could not approve this sign-up. You can correct your details and apply again.",
+      "reason": "Reason:",
+      "action": "Correct and apply again"
+    },
+    "approved": {
+      "title": "You are approved",
+      "body": "Opening WinterRelief…"
+    }
+  },
+  "registrations": {
+    "title": "Sign-ups",
+    "lead": "People who signed up as a volunteer, shelter or donation centre. Approving gives them access; for a centre or shelter it also adds the organisation to the network, verified.",
+    "tabs": {
+      "PENDING": "Waiting",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "loading": "Loading sign-ups",
+    "empty": {
+      "PENDING": "No one is waiting",
+      "APPROVED": "No approved sign-ups yet",
+      "REJECTED": "No rejected sign-ups"
+    },
+    "emptyPendingBody": "New sign-ups appear here, and every admin gets an alert.",
+    "submitted": "Signed up {{when}}",
+    "openMap": "Open map",
+    "approvedAt": "Approved {{when}}",
+    "rejectedAt": "Rejected {{when}}",
+    "approving": "Approving…",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approvedToast": "{{name}} approved.",
+    "rejectedToast": "{{name}} rejected.",
+    "rejectTitle": "Reject {{name}}?",
+    "rejectBody": "They will see that the sign-up was not approved, and can correct it and apply again.",
+    "reasonLabel": "Reason (optional)",
+    "reasonHint": "Shown to them. Say what to fix, e.g. \"phone number did not answer\"."
   }
 }

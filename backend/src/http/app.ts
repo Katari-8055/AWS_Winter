@@ -15,6 +15,8 @@ import { notificationRoutes } from './routes/notifications.js';
 import { publicRoutes } from './routes/public.js';
 import { adminRoutes } from './routes/admin.js';
 import { labRoutes } from './routes/lab.js';
+import { registrationRoutes } from './routes/registrations.js';
+import { localAccountRoutes } from './routes/local-accounts.js';
 
 export interface RegisteredRoute {
   method: string;
@@ -146,6 +148,14 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await app.register(publicRoutes, options.deps);
   await app.register(adminRoutes, options.deps);
   await app.register(labRoutes, options.deps);
+  await app.register(registrationRoutes, options.deps);
+  // Local only: email + password accounts standing in for Cognito sign-up.
+  if (options.deps.localAccounts) {
+    if (options.deps.env !== 'local') {
+      throw new Error('Refusing to build the app: local accounts with APP_ENV=aws.');
+    }
+    await app.register(localAccountRoutes, options.deps);
+  }
 
   // Only with a local file server. On AWS the browser PUTs straight to S3 and
   // this route does not exist.

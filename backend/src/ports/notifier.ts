@@ -1,4 +1,12 @@
-export type NotificationKind = 'CLAIM' | 'TRIM' | 'EXPIRY' | 'DELIVERY' | 'SHORTAGE' | 'SYSTEM';
+export type NotificationKind =
+  | 'CLAIM'
+  | 'TRIM'
+  | 'EXPIRY'
+  | 'DELIVERY'
+  | 'SHORTAGE'
+  | 'SYSTEM'
+  /** Somebody signed up and is waiting for an admin. */
+  | 'REGISTRATION';
 
 export interface OutboundNotification {
   userId: string;

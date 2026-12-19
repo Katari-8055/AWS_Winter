@@ -20,6 +20,7 @@ import {
   Plus,
   ScrollText,
   Truck,
+  UserPlus,
   Wrench,
 } from 'lucide-react';
 import type { Role } from '../api/types.js';
@@ -56,6 +57,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: '/admin/stock', labelKey: 'nav.stock', icon: Boxes },
     { to: '/admin/deliveries', labelKey: 'nav.deliveries', icon: Truck },
     { to: '/shelter', labelKey: 'nav.requests', icon: Inbox },
+    { to: '/admin/registrations', labelKey: 'nav.registrations', icon: UserPlus },
     { to: '/admin/organisations', labelKey: 'nav.organisations', icon: Building2 },
     { to: '/admin/tools', labelKey: 'nav.demoTools', icon: Wrench },
     { to: '/proof-lab', labelKey: 'nav.proofLab', icon: FlaskConical },

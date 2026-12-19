@@ -19,18 +19,27 @@ import AdminOrgsPage from './pages/AdminOrgsPage.jsx';
 import AdminToolsPage from './pages/AdminToolsPage.jsx';
 import ProofLabPage from './pages/ProofLabPage.jsx';
 import HealthPage from './pages/HealthPage.jsx';
+import SignUpPage from './pages/SignUpPage.jsx';
+import PendingPage from './pages/PendingPage.jsx';
+import AdminRegistrationsPage from './pages/AdminRegistrationsPage.jsx';
 
-/** Sends a signed-in user to their own home, and everyone else to sign in. */
+/**
+ * Sends a signed-in user to their own home, a user waiting for approval to the
+ * waiting screen, and everyone else to sign in.
+ */
 function HomeRedirect() {
-  const { session, restoring } = useAuth();
+  const { session, pending, restoring } = useAuth();
   if (restoring) return null;
-  return <Navigate to={session ? HOME_FOR[session.role] : '/login'} replace />;
+  if (session) return <Navigate to={HOME_FOR[session.role]} replace />;
+  return <Navigate to={pending ? '/pending' : '/login'} replace />;
 }
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignUpPage />} />
+      <Route path="/pending" element={<PendingPage />} />
       <Route path="/health" element={<HealthPage />} />
 
       <Route
@@ -124,6 +133,7 @@ export default function App() {
           [
             ['/admin/stock', <AdminStockPage key="stock" />],
             ['/admin/deliveries', <AdminDeliveriesPage key="deliveries" />],
+            ['/admin/registrations', <AdminRegistrationsPage key="registrations" />],
             ['/admin/organisations', <AdminOrgsPage key="orgs" />],
             ['/admin/tools', <AdminToolsPage key="tools" />],
           ] as const

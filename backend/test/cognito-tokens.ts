@@ -18,6 +18,9 @@ export interface CognitoClaims {
   sub: string;
   groups?: string[];
   orgId?: string;
+  /** Cognito puts these in the ID token once the user has an email. */
+  email?: string;
+  emailVerified?: boolean;
   tokenUse?: 'id' | 'access';
   audience?: string;
   issuer?: string;
@@ -51,6 +54,7 @@ export async function makeCognitoTestKit(): Promise<CognitoTestKit> {
       'cognito:username': `user-${c.sub.slice(0, 8)}`,
       ...(c.groups ? { 'cognito:groups': c.groups } : {}),
       ...(c.orgId ? { 'custom:orgId': c.orgId } : {}),
+      ...(c.email ? { email: c.email, email_verified: c.emailVerified ?? true } : {}),
     };
     // An access token carries client_id instead of aud, as Cognito's does.
     if (tokenUse === 'access') payload.client_id = c.audience ?? TEST_CLIENT_ID;

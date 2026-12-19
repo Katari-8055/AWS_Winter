@@ -23,6 +23,8 @@ Nothing else concatenates a `#`.
 | AREA | `AREA#<area>` | `WEATHER` | — |
 | WEATHER OVERRIDE | `WXOVR#<area>` | `META` | — (TTL on `ttl`; expiry also checked in code). Phase 8, S6: shared by every Lambda instance |
 | STATS | `STATS` | `GLOBAL` | — |
+| REGISTRATION (sign-up) | `REG#<userId>` | `META` | GSI2: `REG_<status>` / `<createdAt>#<userId>` (status PENDING, APPROVED or REJECTED; moves when an admin decides) |
+| LOCAL ACCOUNT (APP_ENV=local only) | `LOCALACCT#<email>` | `META` | GSI2: `LOCALACCT_ALL` / `<email>`. scrypt password hash, SHA-256 code hash, attempts. On AWS Cognito holds this |
 
 ## Access patterns
 
@@ -59,6 +61,9 @@ Each row has a passing test in
 | 21b | Area weather override | GetItem (eventually consistent) | `PK=WXOVR#<area>`, `SK=META` |
 | 22 | Every user holding a role | Query GSI2 | `GSI2PK=ROLE_<role>` |
 | 23 | The users of one org | Query GSI2 | `GSI2PK=ROLE_<role>`, `GSI2SK begins_with <orgId>#` |
+| 24 | One user's sign-up | GetItem | `PK=REG#<userId>`, `SK=META` |
+| 25 | Sign-ups by status, oldest first (admin queue) | Query GSI2 | `GSI2PK=REG_<status>` |
+| 26 | Local account by email | GetItem | `PK=LOCALACCT#<email>`, `SK=META` |
 
 ## Design notes
 
@@ -128,6 +133,25 @@ This is why `remaining` is never recomputed from that list and written back. Ste
 holds; any correction afterwards is an `ADD` of a number already known, not a balance
 derived from a possibly stale read. A missed claim can mean one less claim gets trimmed,
 which the next pass picks up; it can never mean a wrong balance is written.
+
+### Sign-ups: one row per user, and approval is one transaction
+
+A sign-up is keyed by the user id from the verified token (the Cognito `sub`,
+or the local account id), so a user has at most one. `POST /registrations`
+writes it with `attribute_not_exists(PK) OR status = REJECTED`: a second
+submit while waiting is 409, and a rejected user may apply again.
+
+Approval is one TransactWriteItems: the sign-up goes PENDING to APPROVED
+(condition `status = PENDING`, so two admins cannot both decide), the USER row
+is put (`attribute_not_exists`), and for a centre or shelter a new ORG row is
+put (`verified: true`, a fresh `org-<ulid>` id). Only after it commits does the
+server add the Cognito group and `custom:orgId`. If that call fails the API says
+502 DIRECTORY_FAILED; approving again repeats only the Cognito step.
+
+`POST /admin/reset-demo` reads the REG and LOCALACCT partitions and the
+non-sample USER and ORG rows first and writes them back after the reseed, so a
+reset never deletes a real person's account. Their stock, requests and claims
+are still wiped (see PROGRESS.md, known issues).
 
 ### Known trade-offs
 

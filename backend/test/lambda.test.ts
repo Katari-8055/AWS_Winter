@@ -17,6 +17,8 @@ import { corsOrigins, loadConfig } from '../src/config.js';
 import { buildApp } from '../src/http/app.js';
 import { resetDemoData } from '../src/core/seed.js';
 import { CognitoAuth } from '../src/adapters/aws/cognito-auth.js';
+import { CognitoDirectory } from '../src/adapters/aws/cognito-directory.js';
+import { LocalDirectory } from '../src/adapters/local/directory.js';
 import { S3Storage } from '../src/adapters/aws/storage.js';
 import { SnsNotifier } from '../src/adapters/aws/notifier.js';
 import { EmfMetrics } from '../src/adapters/aws/emf-metrics.js';
@@ -167,6 +169,9 @@ describe('composition: the only file that knows both adapter sets', () => {
     expect(c.deps.notifier).toBeInstanceOf(SnsNotifier);
     expect(c.deps.metrics).toBeInstanceOf(EmfMetrics);
     expect(c.deps.files).toBeUndefined();
+    // Self sign-up on AWS: approvals go to Cognito; no local password store.
+    expect(c.deps.directory).toBeInstanceOf(CognitoDirectory);
+    expect(c.deps.localAccounts).toBeUndefined();
     expect(c.deps.weather.mode).toBe('live');
     expect(c.deps.setWeatherOverride).toBeTypeOf('function');
     expect(c.deps.allowDemoReset).toBe(false);
@@ -182,6 +187,8 @@ describe('composition: the only file that knows both adapter sets', () => {
     expect(c.deps.auth.kind).toBe('demo');
     expect(c.deps.storage).toBeInstanceOf(LocalStorage);
     expect(c.deps.files).toBe(c.deps.storage);
+    expect(c.deps.directory).toBeInstanceOf(LocalDirectory);
+    expect(c.deps.localAccounts).toBeDefined();
     expect(c.deps.weather.mode).toBe('mock');
     c.destroy();
   });

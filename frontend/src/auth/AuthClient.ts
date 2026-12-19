@@ -23,6 +23,40 @@ export interface Session {
   lng: number | null;
 }
 
+/**
+ * Signed in with a genuine token, but no role yet: signed up and waiting for
+ * an admin. Only the registration screens can do anything with it.
+ */
+export interface PendingAccount {
+  token: string;
+  userId: string;
+  email: string | null;
+  name: string;
+}
+
+export type SignInResult =
+  | { kind: 'session'; session: Session }
+  | { kind: 'pending'; account: PendingAccount };
+
+/**
+ * Real accounts: sign up, the emailed code, and email + password sign-in.
+ * Cognito on AWS; the API's local stand-in (/auth/local/*) locally.
+ */
+export interface AccountAuth {
+  /** `devCode` is set locally only, where there is no mail server. */
+  signUp(input: { email: string; password: string; name: string }): Promise<{ devCode?: string }>;
+  confirmSignUp(email: string, code: string): Promise<void>;
+  resendCode(email: string): Promise<{ devCode?: string }>;
+  signInWithPassword(email: string, password: string): Promise<SignInResult>;
+  /**
+   * A fresh token from the identity provider, which picks up a role an admin
+   * granted since sign-in. Null when the session is gone.
+   */
+  refresh(): Promise<SignInResult | null>;
+  /** A waiting (role-less) sign-in kept across a reload, if any. */
+  restorePending(): Promise<PendingAccount | null>;
+}
+
 export interface AuthClient {
   /** How the sign-in screen labels itself. */
   readonly kind: 'demo' | 'cognito';
@@ -47,4 +81,6 @@ export interface AuthClient {
    * unsubscribe function. The demo client never changes a session by itself.
    */
   subscribe?(listener: (session: Session | null) => void): () => void;
+  /** Email + password accounts. Absent only in test fakes. */
+  readonly accounts?: AccountAuth;
 }

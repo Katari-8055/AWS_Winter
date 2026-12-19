@@ -116,7 +116,14 @@ export interface LedgerRow {
   runningAvailable?: number;
 }
 
-export type NotificationKind = 'CLAIM' | 'TRIM' | 'EXPIRY' | 'DELIVERY' | 'SHORTAGE' | 'SYSTEM';
+export type NotificationKind =
+  | 'CLAIM'
+  | 'TRIM'
+  | 'EXPIRY'
+  | 'DELIVERY'
+  | 'SHORTAGE'
+  | 'SYSTEM'
+  | 'REGISTRATION';
 
 export interface AppNotification {
   notifId: string;
@@ -434,4 +441,71 @@ export interface ConflictBody {
   error: string;
   message: string;
   nextBest?: Task | null;
+}
+
+/* -------------------------------------------------------- self-registration */
+
+/** Admin is never a sign-up role. */
+export type RegistrationRole = 'volunteer' | 'shelter' | 'centre';
+export type RegistrationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** What the sign-up form sends (POST /registrations). Identity comes from the token. */
+export interface RegistrationInput {
+  role: RegistrationRole;
+  name: string;
+  phone: string;
+  area: string;
+  lat: number;
+  lng: number;
+  /** Centre and shelter only. */
+  orgName?: string;
+  address?: string;
+}
+
+export interface Registration extends RegistrationInput {
+  userId: string;
+  loginName: string;
+  email: string;
+  status: RegistrationStatus;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt?: string;
+  decidedBy?: string;
+  rejectReason?: string;
+  orgId?: string;
+}
+
+export interface MyRegistrationResponse {
+  registration: Registration | null;
+  role: Role | null;
+  email: string | null;
+}
+
+export interface RegistrationResponse {
+  registration: Registration;
+}
+
+export interface RegistrationsResponse {
+  registrations: Registration[];
+  status: RegistrationStatus;
+}
+
+/** Local only: what /auth/local/signup and /resend answer (the code is shown on screen). */
+export interface LocalCodeResponse {
+  email: string;
+  devCode?: string;
+}
+
+/** Local only: /auth/local/login and /refresh. `role` is null until approved. */
+export interface LocalLoginResponse {
+  token: string;
+  user: {
+    userId: string;
+    role: Role | null;
+    name: string;
+    orgId: string | null;
+    lat: number | null;
+    lng: number | null;
+  };
+  approved: boolean;
 }

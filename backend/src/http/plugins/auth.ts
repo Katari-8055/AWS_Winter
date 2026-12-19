@@ -7,16 +7,23 @@
 
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
-import { NoRoleError, type Auth, type Principal, type Role } from '../../ports/auth.js';
+import { NoRoleError, type Auth, type Identity, type Principal, type Role } from '../../ports/auth.js';
 import { DomainError } from '../../core/errors.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
     /** Set by `authenticate`. Absent on unauthenticated routes. */
     principal?: Principal;
+    /** Set by `identify`: a genuine token, with or without a role. */
+    identity?: Identity;
   }
   interface FastifyInstance {
     authenticate: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+    /**
+     * Like `authenticate`, but accepts a token with no role yet: a person who
+     * signed up and is waiting for an admin. ONLY the registration routes use it.
+     */
+    identify: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }
 
@@ -33,6 +40,23 @@ export const authPlugin = fp(async function authPlugin(
   opts: { auth: Auth },
 ): Promise<void> {
   app.decorateRequest('principal', undefined);
+  app.decorateRequest('identity', undefined);
+
+  app.decorate('identify', async function identify(request, reply) {
+    const token = bearerToken(request);
+    if (!token) {
+      await reply.code(401).send({ error: 'UNAUTHENTICATED', message: 'Missing bearer token.' });
+      return;
+    }
+    try {
+      request.identity = await opts.auth.identify(token);
+      if (request.identity.principal) request.principal = request.identity.principal;
+    } catch {
+      await reply
+        .code(401)
+        .send({ error: 'UNAUTHENTICATED', message: 'Invalid or expired token.' });
+    }
+  });
 
   app.decorate('authenticate', async function authenticate(request, reply) {
     const token = bearerToken(request);
@@ -55,6 +79,14 @@ export const authPlugin = fp(async function authPlugin(
     }
   });
 });
+
+/** Returns the identity, or throws if the route forgot `identify`. */
+export function identityOf(request: FastifyRequest): Identity {
+  if (!request.identity) {
+    throw new Error('Route is missing the identify preHandler');
+  }
+  return request.identity;
+}
 
 /** Returns the principal, or throws if the route forgot `authenticate`. */
 export function principalOf(request: FastifyRequest): Principal {

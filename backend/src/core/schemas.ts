@@ -188,6 +188,51 @@ export const notificationSchema = z.object({
   ts: isoSchema,
 });
 
+export const registrationRoleSchema = z.enum(['volunteer', 'shelter', 'centre']);
+export const registrationStatusSchema = z.enum(['PENDING', 'APPROVED', 'REJECTED']);
+
+/** A place name: also a key segment (AREA#<area>), so no "#". */
+export const areaSchema = z
+  .string()
+  .trim()
+  .min(2, 'area is too short')
+  .max(60, 'area is too long')
+  .refine((v) => !v.includes('#'), 'area must not contain "#"');
+
+/** Lenient on format (+, spaces, dashes), strict on length and characters. */
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9][0-9 -]{6,18}[0-9]$/, 'phone must be 8-20 digits, optionally starting with +');
+
+/** Lower-cased; "#" refused because the local account key is built from it. */
+export const emailSchema = z
+  .email('must be a valid email address')
+  .max(254)
+  .transform((v) => v.trim().toLowerCase())
+  .refine((v) => !v.includes('#'), 'email must not contain "#"');
+
+export const registrationSchema = z.object({
+  userId: idSchema,
+  loginName: z.string().min(1).max(254),
+  email: z.string().min(3).max(254),
+  role: registrationRoleSchema,
+  name: z.string().min(1).max(120),
+  phone: z.string().min(1).max(30),
+  area: z.string().min(1).max(60),
+  lat: latSchema,
+  lng: lngSchema,
+  orgName: z.string().min(1).max(120).optional(),
+  address: z.string().min(1).max(300).optional(),
+  status: registrationStatusSchema,
+  createdAt: isoSchema,
+  updatedAt: isoSchema,
+  decidedAt: isoSchema.optional(),
+  decidedBy: idSchema.optional(),
+  rejectReason: z.string().min(1).max(300).optional(),
+  orgId: idSchema.optional(),
+});
+
 export const activityEntrySchema = z.object({
   activityId: idSchema,
   text: z.string().min(1).max(300),

@@ -15,7 +15,7 @@
 
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import type { Jwks } from 'aws-jwt-verify/jwk';
-import { NoRoleError, type Auth, type Principal, type Role } from '../../ports/auth.js';
+import { NoRoleError, type Auth, type Identity, type Principal, type Role } from '../../ports/auth.js';
 
 export const ROLE_GROUPS: readonly Role[] = ['volunteer', 'shelter', 'centre', 'admin'];
 
@@ -45,25 +45,54 @@ export class CognitoAuth implements Auth {
   async verify(token: string): Promise<Principal> {
     // Throws on a bad signature, issuer, audience, token_use or expiry: a 401.
     const payload = await this.verifier.verify(token);
-
-    const groups = payload['cognito:groups'] ?? [];
-    const roles = ROLE_GROUPS.filter((r) => groups.includes(r));
+    const roles = rolesOf(payload);
     if (roles.length !== 1) {
       // Genuine token, no single role: a 403 about the caller.
       throw new NoRoleError(
         roles.length === 0
-          ? 'This account is not in a role group. Ask an admin to add it to one.'
+          ? 'This account is waiting for an admin to approve it.'
           : 'This account is in more than one role group. Ask an admin to fix it.',
       );
     }
+    return principalOf(payload, roles[0]!);
+  }
 
-    const orgId = payload['custom:orgId'];
+  /**
+   * The same checks as `verify`, without demanding a group: a user who signed
+   * up and confirmed their email, still waiting for an admin, gets an Identity.
+   */
+  async identify(token: string): Promise<Identity> {
+    const payload = await this.verifier.verify(token);
+    const roles = rolesOf(payload);
+    const username = payload['cognito:username'];
+    const email =
+      payload.email_verified === true && typeof payload.email === 'string'
+        ? payload.email
+        : undefined;
     return {
       userId: payload.sub,
-      role: roles[0]!,
-      ...(typeof orgId === 'string' && orgId.length > 0 ? { orgId } : {}),
+      loginName: typeof username === 'string' && username.length > 0 ? username : payload.sub,
+      ...(email ? { email } : {}),
+      ...(roles.length === 1 ? { principal: principalOf(payload, roles[0]!) } : {}),
     };
   }
+}
+
+type IdPayload = Record<string, unknown> & { sub: string };
+
+function rolesOf(payload: IdPayload): Role[] {
+  const groups = payload['cognito:groups'];
+  const list = Array.isArray(groups) ? groups : [];
+  return ROLE_GROUPS.filter((r) => list.includes(r));
+}
+
+function principalOf(payload: IdPayload, role: Role): Principal {
+  const orgId = payload['custom:orgId'];
+  return {
+    userId: payload.sub,
+    role,
+    ...(typeof orgId === 'string' && orgId.length > 0 ? { orgId } : {}),
+  };
 }
 
 export function makeCognitoAuth(opts: CognitoAuthOptions): CognitoAuth {

@@ -198,3 +198,94 @@ describe('CognitoAuthClient', () => {
     expect(auth.signOut).not.toHaveBeenCalled();
   });
 });
+
+/* ------------------------------------------------ self-registration (sign-up) */
+
+describe('CognitoAuthClient accounts (sign-up)', () => {
+  /** The API's answer for a user in no group: 403 NO_ROLE. */
+  async function noRole(): Promise<never> {
+    const { ApiError } = await import('../api/client.js');
+    throw new ApiError('waiting', 403, 'NO_ROLE');
+  }
+
+  it('signs up with the email as username, and confirms with the code', async () => {
+    const auth = {
+      ...fakeAuth(),
+      signUp: vi.fn(async () => ({})),
+      confirmSignUp: vi.fn(async () => ({})),
+      resendSignUpCode: vi.fn(async () => ({})),
+    };
+    const { client } = make(auth);
+    await client.accounts.signUp({ email: 'asha@example.test', password: 'Winter-Relief-2026', name: 'Asha' });
+    expect(auth.signUp).toHaveBeenCalledWith({
+      username: 'asha@example.test',
+      password: 'Winter-Relief-2026',
+      options: { userAttributes: { email: 'asha@example.test', name: 'Asha' } },
+    });
+    await client.accounts.confirmSignUp('asha@example.test', '123456');
+    expect(auth.confirmSignUp).toHaveBeenCalledWith({
+      username: 'asha@example.test',
+      confirmationCode: '123456',
+    });
+  });
+
+  it('turns Cognito exceptions into codes the screens understand', async () => {
+    const taken = Object.assign(new Error('User already exists'), { name: 'UsernameExistsException' });
+    const badCode = Object.assign(new Error('Invalid code'), { name: 'CodeMismatchException' });
+    const auth = {
+      ...fakeAuth(),
+      signUp: vi.fn(async () => {
+        throw taken;
+      }),
+      confirmSignUp: vi.fn(async () => {
+        throw badCode;
+      }),
+    };
+    const { client } = make(auth);
+    await expect(
+      client.accounts.signUp({ email: 'a@example.test', password: 'x', name: 'A' }),
+    ).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+    await expect(client.accounts.confirmSignUp('a@example.test', '000000')).rejects.toMatchObject({
+      code: 'BAD_CODE',
+    });
+  });
+
+  it('an unconfirmed sign-in is NOT_CONFIRMED, so the screen can ask for the code', async () => {
+    const auth = {
+      ...fakeAuth(),
+      signIn: vi.fn(async () => ({ isSignedIn: false, nextStep: { signInStep: 'CONFIRM_SIGN_UP' } })),
+    };
+    const { client } = make(auth);
+    await expect(
+      client.accounts.signInWithPassword('a@example.test', 'Winter-Relief-2026'),
+    ).rejects.toMatchObject({ code: 'NOT_CONFIRMED' });
+  });
+
+  it('a user in no group signs in as WAITING, and is not signed out on restore', async () => {
+    const auth = fakeAuth();
+    me.mockImplementationOnce(noRole).mockImplementationOnce(noRole).mockImplementationOnce(noRole);
+    const { client } = make(auth);
+
+    const result = await client.accounts.signInWithPassword('asha@example.test', 'Winter-Relief-2026');
+    expect(result.kind).toBe('pending');
+    if (result.kind === 'pending') expect(result.account.userId).toBe('sub-asha@example.test');
+
+    // A reload: restore() finds no session, but must keep the Cognito tokens...
+    expect(await client.restore()).toBeNull();
+    expect(auth.signOut).not.toHaveBeenCalled();
+    // ...so the waiting account comes back.
+    expect(await client.accounts.restorePending()).toMatchObject({ userId: 'sub-asha@example.test' });
+  });
+
+  it('after approval, refresh forces a new token and comes back with the role', async () => {
+    const auth = fakeAuth();
+    me.mockImplementationOnce(noRole);
+    const { client } = make(auth);
+    expect((await client.accounts.signInWithPassword('asha@example.test', 'pw')).kind).toBe('pending');
+
+    // The admin approved: /auth/me now answers with a role (the default mock).
+    const after = await client.accounts.refresh();
+    expect(auth.fetchAuthSession).toHaveBeenLastCalledWith({ forceRefresh: true });
+    expect(after).toMatchObject({ kind: 'session', session: { role: 'shelter' } });
+  });
+});

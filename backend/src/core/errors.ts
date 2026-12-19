@@ -23,7 +23,19 @@ export type DomainErrorCode =
   | 'FORBIDDEN'
   | 'INVALID_INPUT'
   /** The Proof Lab fixtures (or its lab volunteer) are not in the table. */
-  | 'LAB_NOT_SEEDED';
+  | 'LAB_NOT_SEEDED'
+  /** No sign-up for this user. */
+  | 'REGISTRATION_NOT_FOUND'
+  /** A sign-up is already waiting, or was already approved. */
+  | 'REGISTRATION_EXISTS'
+  /** An admin already approved or rejected this sign-up. */
+  | 'REGISTRATION_DECIDED'
+  /** The account already has a role; signing up again is not a way to change it. */
+  | 'ALREADY_HAS_ROLE'
+  /** The token does not carry a verified email (sign-up needs one). */
+  | 'EMAIL_NOT_VERIFIED'
+  /** Approved in the table, but the identity provider refused the role grant. */
+  | 'DIRECTORY_FAILED';
 
 export class DomainError extends Error {
   constructor(
