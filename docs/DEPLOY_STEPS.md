@@ -61,7 +61,7 @@ Answer the prompts:
 | Parameter CorsOrigin | **Enter** (keeps `http://localhost:5173`; step 6 replaces it) |
 | Parameter ClaimTtlSeconds | Enter (900) |
 | Parameter ShortageWaitMinutes | Enter (60) |
-| Parameter AllowDemoReset | Enter (`false`) |
+| Parameter AllowDemoReset | **`true`** for the judged demo stack: it holds sample data only, and Admin → "Reset demo data" puts it back in one click, keeping the demo users' Cognito ids. Leave `false` on any stack that might hold real data |
 | Parameter WeatherMode | Enter (`live`) |
 | Parameter AlertEmail | your email |
 | Confirm changes before deploy | `y` |
@@ -125,6 +125,8 @@ Expected: `wrote <n> rows to winterrelief-...` and `password: the DEMO_PASSWORD 
   ```
   This wipes the table and reseeds it with the same Cognito ids. It runs from your
   laptop with your credentials, so it works even with `AllowDemoReset=false`.
+  With `AllowDemoReset=true` (the judged stack), Admin → "Reset demo data" in the app
+  does the same: it reads the demo users' ids first and reseeds with them.
 
 ## 6. Frontend on Amplify Hosting (console clicks)
 

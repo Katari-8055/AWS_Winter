@@ -18,7 +18,7 @@ import * as k from '../../core/keys.js';
 import { areaWeatherToRow, orgToRow, rowToOrg } from '../../core/rows.js';
 import { coldBoostFor, reasonFor } from '../../core/jobs/index.js';
 import { idSchema } from '../../core/schemas.js';
-import { resetDemoData } from '../../core/seed.js';
+import { readSeededUserIds, resetDemoData } from '../../core/seed.js';
 import { deliveryHistory, stockOverview } from '../../core/admin-views.js';
 
 const overrideSchema = z.object({
@@ -184,7 +184,9 @@ export async function adminRoutes(app: FastifyInstance, deps: AppDeps): Promise<
         return reply.code(404).send({ error: 'NOT_FOUND', message: 'Not found.' });
       }
 
-      const summary = await resetDemoData(deps.db, { now: deps.clock.nowIso() });
+      // Same ids back (P8-2): on AWS they are the Cognito subs of the demo users.
+      const userIds = await readSeededUserIds(deps.db);
+      const summary = await resetDemoData(deps.db, { now: deps.clock.nowIso(), userIds });
       request.log.warn({ rows: summary.rows }, 'demo data reset by admin');
 
       return reply.send({

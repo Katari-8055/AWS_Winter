@@ -14,6 +14,7 @@
  */
 
 import type { BatchOp, Db } from '../ports/db.js';
+import * as k from './keys.js';
 import {
   activityToRow,
   areaWeatherToRow,
@@ -444,6 +445,36 @@ export async function seedDemoData(db: Db, options: SeedOptions = {}): Promise<S
 }
 
 /** Empties the table, then reseeds. The only way back to a known-good demo state. */
+/**
+ * The demo user ids a previous seed wrote, read back from the USER rows (Phase
+ * 8.1, P8-2). On AWS they are Cognito `sub`s; a reset must reseed with the SAME
+ * ids or every demo sign-in points at a user that no longer exists.
+ *
+ * Per role: the sample user of that role that is neither the lab volunteer nor
+ * the fixed second volunteer. The lab volunteer: the lab-flagged volunteer.
+ * A role with no such row is left out (the seed then uses its default); a role
+ * with more than one is refused rather than guessed.
+ */
+export async function readSeededUserIds(db: Db): Promise<Partial<Record<DemoUserRole | 'lab', string>>> {
+  const out: Partial<Record<DemoUserRole | 'lab', string>> = {};
+  for (const role of Object.keys(DEFAULT_USER_IDS) as DemoUserRole[]) {
+    const rows = await db.queryAll<{ userId?: string; sample?: boolean; lab?: boolean }>({
+      index: 'GSI2',
+      pk: k.usersOfRolePartition(role),
+    });
+    const sample = rows.filter((r) => r.sample === true && typeof r.userId === 'string');
+    if (role === 'volunteer') {
+      const labs = sample.filter((r) => r.lab === true);
+      if (labs.length > 1) throw new Error('More than one lab volunteer; refusing to guess.');
+      if (labs[0]?.userId) out.lab = labs[0].userId;
+    }
+    const demo = sample.filter((r) => r.lab !== true && r.userId !== SECOND_VOLUNTEER.userId);
+    if (demo.length > 1) throw new Error(`More than one demo ${role}; refusing to guess.`);
+    if (demo[0]?.userId) out[role] = demo[0].userId;
+  }
+  return out;
+}
+
 export async function resetDemoData(db: Db, options: SeedOptions = {}): Promise<SeedSummary> {
   await db.deleteAll();
   return seedDemoData(db, options);

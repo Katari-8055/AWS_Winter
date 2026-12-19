@@ -15,6 +15,11 @@ applications:
       phases:
         preBuild:
           commands:
+            # Node 22, the same major as the Lambdas. Vite 6.4.6 needs
+            # ^18 || ^20 || >=22; amazon-cognito-identity-js 10 needs >=20.
+            - nvm install 22
+            - nvm use 22
+            - node --version
             # npm workspaces: install from the repo root, where package-lock.json lives.
             - cd .. && npm ci --workspace frontend --include-workspace-root=false && cd frontend
         build:

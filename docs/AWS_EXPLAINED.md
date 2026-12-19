@@ -18,7 +18,8 @@ EventBridge Scheduler ──▶ expiry / weather / shortage Lambdas ──▶ sa
 
 ### DynamoDB table (`Table`)
 - **What:** one table with keys `PK`/`SK`, four indexes (GSI1 to GSI4, every attribute
-  copied), on-demand billing, point-in-time recovery, and a `ttl` attribute.
+  copied), on-demand billing, point-in-time recovery, and a `ttl` attribute. Encrypted at
+  rest by DynamoDB's default (AWS-owned key); the template sets nothing for it.
 - **Why:** it holds everything: orgs, stock, requests, claims, the ledger,
   notifications and the weather override. A claim is ONE `TransactWriteItems` with
   conditions (AGENTS.md rule 3). That transaction is what makes double-booking impossible.
@@ -93,7 +94,7 @@ which hold sample data only. **It is a throwaway: never reuse it for anything el
 - **Without it:** the Lambda has no URL.
 
 ### API Lambda (`ApiFunction`)
-- **What:** Node 22 on arm64 (Graviton is cheaper for the same work), 512 MB, 15 s
+- **What:** Node 22 on arm64 (Graviton is cheaper for the same work), 512 MB, 25 s
   timeout. It is bundled by esbuild into one file, so no `node_modules` is uploaded.
 - **Why:** it runs the **same** Fastify app, routes and core as local, wrapped by
   `@fastify/aws-lambda`. The app is built once per warm instance and reused.
@@ -179,7 +180,7 @@ removes them.
 
 | Function | DynamoDB | S3 | SNS |
 | --- | --- | --- | --- |
-| API | Get, BatchGet, Query, Put, Update, Delete, ConditionCheck on the table and its indexes. **Scan and BatchWrite only if `AllowDemoReset=true`.** | Put/Get on `proofs/*` | Publish |
+| API | Get, BatchGet, Query, Put, Update, Delete, ConditionCheck on the table and its indexes. **Scan and BatchWrite only if `AllowDemoReset=true`.** | Put/Get on `proofs/*`; ListBucket limited to prefix `proofs/` | Publish |
 | Expire claims | Get, BatchGet, Query, Put, Update, ConditionCheck | none | Publish |
 | Weather | Get, Query, Put | none | none |
 | Shortages | Get, BatchGet, Query, Put, Update | none | Publish |
@@ -188,10 +189,12 @@ removes them.
   the server-side burst (`POST /admin/lab/burst`) use only GetItem, Query and
   TransactWriteItems.
 - **Full reset:** only the whole-table wipe (`POST /admin/reset-demo`) needs Scan and
-  BatchWrite. On AWS use `npm run reset:aws -- --yes` from your laptop instead: it
-  reseeds with the real Cognito user ids.
-- **Missing photo:** the API role has no `s3:ListBucket`, so S3 answers a download URL
-  for a missing photo with 403, not 404. The UI treats both as "no photo".
+  BatchWrite, so only with `AllowDemoReset=true` (meant for the judged demo stack). It
+  reads the demo users' ids first and reseeds with them, so the Cognito demo accounts
+  keep working. `npm run reset:aws -- --yes` does the same from your laptop.
+- **Missing photo:** the API role has `s3:ListBucket` on the `proofs/` prefix, so S3 can
+  answer 404 for a missing photo. HeadObject carries no prefix, so S3 may still answer
+  403; the adapter treats 403 and 404 alike as "no photo".
 
 ## Outputs
 `ApiUrl`, `UserPoolId`, `UserPoolClientId`, `BucketName`, `TableName`, `AlertTopicArn`,

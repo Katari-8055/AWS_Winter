@@ -4,7 +4,7 @@ Every finding from the pre-flight audit (`docs/PREFLIGHT_REPORT.md`, section 2) 
 status. **fixed** means a test that failed before the change and passes after it is named
 in the Evidence column. **open** means nothing was changed. The reason is given.
 
-Last updated: 2026-12-19, Phase 8 (AWS-ready; not deployed).
+Last updated: 2026-12-19, Phase 8.1 (AWS-ready; not deployed).
 
 ## Blockers
 
@@ -35,10 +35,12 @@ Last updated: 2026-12-19, Phase 8 (AWS-ready; not deployed).
 | Id   | Finding                                                                                    | Status   | Reason / mitigation |
 | ---- | ------------------------------------------------------------------------------------------ | -------- | ------------------- |
 | P8-1 | A presigned S3 PUT cannot cap the upload size; someone with a valid URL can store a large object | accepted | The URL lives 5 minutes, one key, one content type, issued only to the claim's volunteer (or an admin) while the claim is IN_TRANSIT. The DELIVERED check refuses it; the 30-day lifecycle deletes it. A presigned POST with `content-length-range` would cap it but changes the upload contract |
-| P8-2 | `POST /admin/reset-demo` on AWS reseeds with the local default user ids, not the Cognito `sub`s | open     | Off by default (`AllowDemoReset=false`). Use `npm run reset:aws -- --yes`, which reseeds with the real subs |
+| P8-2 | `POST /admin/reset-demo` on AWS reseeded with the local default user ids, not the Cognito `sub`s | fixed (8.1) | The route reads the demo USER rows first (`core/seed.ts` `readSeededUserIds`: one sample user per role, the lab-flagged volunteer as `lab`, the fixed second volunteer ignored, refuses to guess on duplicates) and passes them as `SeedOptions.userIds`. Locally the ids are the defaults, so nothing changes there. `npm run reset:aws` unchanged. Test: `test/reset-demo-ids.test.ts` (4, non-default UUID ids; red before the fix). `AllowDemoReset` is meant to be `true` on the judged demo stack |
 | P8-3 | API Gateway's 401 body (JWT authorizer) differs from the app's 401 body                     | accepted | Same status; the frontend reads only the status |
 | P8-4 | B1's "real `DEMO_JWT_SECRET` required on AWS" relaxed: optional on AWS, the published default still refused | decided  | Owner decision (Phase 8, answer 1). The demo verifier is refused on AWS whatever the secret; the forged-HS256-token test is unchanged and passes |
 | P8-5 | `STORAGE_SIGNING_SECRET` still required on AWS though S3 does not use it                    | accepted | Rule kept unchanged; the template generates it in Secrets Manager (~USD 0.40/month) |
+| P8-6 | SDK 3.1193 adds `x-amz-checksum-crc32` + `x-amz-sdk-checksum-algorithm` (computed over an empty body) to a presigned PUT, so a real browser upload would be refused | fixed (8.1) | `createS3Client`: `requestChecksumCalculation` and `responseChecksumValidation` = `WHEN_REQUIRED`. Checked by hand: default client → both params present; configured → none. Test: `test/storage-s3.test.ts` (Phase 8.1 block); every S3 test now presigns with the production client |
+| P8-7 | Without `s3:ListBucket` S3 answers a missing proof with 403; `head()` threw on 403, so DELIVERED would 500 instead of refusing | fixed (8.1) | IAM: `s3:ListBucket` on the bucket, `s3:prefix` `proofs/*`. Adapter: 403 and 404 both mean "missing", on HeadObject and on the sniff GET; other errors still throw. Test: `test/storage-s3.test.ts` (3). A real permission bug now looks like a missing photo (PROOF_REQUIRED), not a 500 |
 
 ## Nice to have
 

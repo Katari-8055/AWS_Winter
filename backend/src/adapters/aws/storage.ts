@@ -42,9 +42,43 @@ export interface S3StorageOptions {
   client?: S3Client;
 }
 
-function isNotFound(err: unknown): boolean {
+/**
+ * "The object is not there", as S3 says it. Without s3:ListBucket S3 answers
+ * a missing key with 403, not 404, and the template's ListBucket grant is
+ * prefix-conditioned, which S3 may not apply to that decision. So 403 counts
+ * as missing too (Phase 8.1): DELIVERED then refuses with PROOF_REQUIRED
+ * instead of a 500. A real permission bug would show up the same way, as a
+ * proof that "is missing"; the API's IAM grants GetObject on proofs/*.
+ */
+function isMissing(err: unknown): boolean {
   const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
-  return e?.name === 'NotFound' || e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404;
+  const status = e?.$metadata?.httpStatusCode;
+  return (
+    e?.name === 'NotFound' ||
+    e?.name === 'NoSuchKey' ||
+    e?.name === 'Forbidden' ||
+    e?.name === 'AccessDenied' ||
+    status === 404 ||
+    status === 403
+  );
+}
+
+/**
+ * The production S3 client. Checksums only WHEN_REQUIRED (Phase 8.1): since
+ * SDK 3.729 the default adds x-amz-checksum-crc32 and
+ * x-amz-sdk-checksum-algorithm to a presigned PUT, computed over an EMPTY
+ * body, so the browser's real upload would be refused.
+ */
+export function createS3Client(opts: {
+  region: string;
+  credentials?: { accessKeyId: string; secretAccessKey: string };
+}): S3Client {
+  return new S3Client({
+    region: opts.region,
+    ...(opts.credentials ? { credentials: opts.credentials } : {}),
+    requestChecksumCalculation: 'WHEN_REQUIRED',
+    responseChecksumValidation: 'WHEN_REQUIRED',
+  });
 }
 
 export class S3Storage implements Storage {
@@ -55,7 +89,7 @@ export class S3Storage implements Storage {
   constructor(opts: S3StorageOptions) {
     this.bucket = opts.bucket;
     this.clock = opts.clock;
-    this.client = opts.client ?? new S3Client({ region: opts.region });
+    this.client = opts.client ?? createS3Client({ region: opts.region });
   }
 
   private assertKey(key: string): void {
@@ -107,7 +141,7 @@ export class S3Storage implements Storage {
       size = res.ContentLength ?? 0;
       declared = res.ContentType ?? UNVERIFIED_CONTENT_TYPE;
     } catch (err) {
-      if (isNotFound(err)) return undefined;
+      if (isMissing(err)) return undefined;
       throw err;
     }
 
@@ -117,10 +151,17 @@ export class S3Storage implements Storage {
       return { key, size, contentType: UNVERIFIED_CONTENT_TYPE };
     }
 
-    const res = await this.client.send(
-      new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }),
-    );
-    const first = res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+    let first: Uint8Array;
+    try {
+      const res = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key, Range: `bytes=0-${SNIFF_BYTES - 1}` }),
+      );
+      first = res.Body ? await res.Body.transformToByteArray() : new Uint8Array();
+    } catch (err) {
+      // Deleted between the HEAD and the GET (the 30-day lifecycle, a retry).
+      if (isMissing(err)) return undefined;
+      throw err;
+    }
     return {
       key,
       size,

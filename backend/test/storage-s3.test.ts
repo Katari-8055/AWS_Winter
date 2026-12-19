@@ -18,11 +18,11 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   NotFound,
-  S3Client,
+  type S3Client,
   type GetObjectCommandInput,
 } from '@aws-sdk/client-s3';
 import { FakeClock } from '../src/adapters/local/fake-clock.js';
-import { makeS3Storage, type S3Storage } from '../src/adapters/aws/storage.js';
+import { createS3Client, makeS3Storage, type S3Storage } from '../src/adapters/aws/storage.js';
 import { MAX_PROOF_BYTES } from '../src/core/proof.js';
 import { resetDemoData } from '../src/core/seed.js';
 import type { DynamoDb } from '../src/adapters/local/db.js';
@@ -64,7 +64,8 @@ class FakeBucket {
 }
 
 function makeAdapter(clock = new FakeClock(NOW)) {
-  const client = new S3Client({
+  // The production client (Phase 8.1), so every test presigns as the Lambda does.
+  const client = createS3Client({
     region: 'ap-south-1',
     credentials: { accessKeyId: 'AKIAEXAMPLE', secretAccessKey: 'example-secret' },
   });
@@ -266,5 +267,64 @@ describe('S7 at the DELIVERED transition, through the real app and core', () => 
     const res = await inject('PATCH', '/claims/c-s3-ok/status', VOL, { status: 'DELIVERED', proofKey: key });
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().claim.status).toBe('DELIVERED');
+  });
+});
+
+/* ------------------------------------------------------------ Phase 8.1 */
+
+describe('Phase 8.1: checksums only when required', () => {
+  const creds = { accessKeyId: 'AKIAEXAMPLE', secretAccessKey: 'example-secret' };
+
+  it('the production client is configured WHEN_REQUIRED both ways', async () => {
+    const client = createS3Client({ region: 'ap-south-1', credentials: creds });
+    expect(await client.config.requestChecksumCalculation()).toBe('WHEN_REQUIRED');
+    expect(await client.config.responseChecksumValidation()).toBe('WHEN_REQUIRED');
+  });
+
+  it('a presigned PUT URL carries no x-amz-checksum* or x-amz-sdk-checksum* parameter', async () => {
+    const client = createS3Client({ region: 'ap-south-1', credentials: creds });
+    const storage = makeS3Storage({ bucket: BUCKET, region: 'ap-south-1', clock: new FakeClock(NOW), client });
+    const target = await storage.createUploadUrl('proofs/c1/a.jpg', 'image/jpeg', 300);
+    const names = [...new URL(target.url).searchParams.keys()].map((n) => n.toLowerCase());
+    expect(names.filter((n) => n.startsWith('x-amz-checksum') || n.startsWith('x-amz-sdk-checksum'))).toEqual([]);
+    // And the signed headers do not name one either.
+    const signed = new URL(target.url).searchParams.get('X-Amz-SignedHeaders') ?? '';
+    expect(signed).not.toMatch(/checksum/i);
+  });
+});
+
+describe('Phase 8.1: head() treats 403 like 404', () => {
+  function adapterThatDenies(status: 403 | 404, on: 'head' | 'get') {
+    const { storage, bucket } = makeAdapter();
+    bucket.put('proofs/c1/a.jpg', jpegBytes(), 'image/jpeg');
+    const inner = (storage.client as unknown as { send: (c: unknown) => Promise<unknown> }).send;
+    (storage.client as unknown as { send: (c: unknown) => Promise<unknown> }).send = async (cmd) => {
+      const hit = on === 'head' ? cmd instanceof HeadObjectCommand : cmd instanceof GetObjectCommand;
+      if (hit) {
+        throw Object.assign(new Error(status === 403 ? 'Forbidden' : 'NotFound'), {
+          name: status === 403 ? 'Forbidden' : 'NotFound',
+          $metadata: { httpStatusCode: status },
+        });
+      }
+      return inner(cmd);
+    };
+    return storage;
+  }
+
+  it('HeadObject 403 (no s3:ListBucket on a missing key) reports the object missing', async () => {
+    expect(await adapterThatDenies(403, 'head').head('proofs/c1/a.jpg')).toBeUndefined();
+  });
+
+  it('a 403 or 404 on the sniff GET (deleted in between) also reports it missing', async () => {
+    expect(await adapterThatDenies(403, 'get').head('proofs/c1/a.jpg')).toBeUndefined();
+    expect(await adapterThatDenies(404, 'get').head('proofs/c1/a.jpg')).toBeUndefined();
+  });
+
+  it('other failures still throw', async () => {
+    const { storage } = makeAdapter();
+    (storage.client as unknown as { send: () => Promise<unknown> }).send = async () => {
+      throw Object.assign(new Error('SlowDown'), { name: 'SlowDown', $metadata: { httpStatusCode: 503 } });
+    };
+    await expect(storage.head('proofs/c1/a.jpg')).rejects.toThrow('SlowDown');
   });
 });

@@ -33,10 +33,13 @@ Parameters:
     MinValue: 1
     MaxValue: 10080
   AllowDemoReset:
-    # 'true' enables POST /admin/reset-demo, which DELETES EVERY ROW and reseeds.
+    # 'true' enables POST /admin/reset-demo, which DELETES EVERY ROW and reseeds
+    # with the SAME demo user ids (the Cognito subs, read back first; P8-2).
     # It also grants the API dynamodb:Scan and BatchWriteItem, which it needs only
-    # for that. Keep 'false' for a judged deploy. The Proof Lab reset works
-    # either way (it needs neither permission).
+    # for that. Meant to be 'true' for the judged demo stack: the table holds
+    # sample data only, and a judge or the presenter can put the demo back in one
+    # click. 'false' (the default) for any stack that might hold real data. The
+    # Proof Lab reset works either way (it needs neither permission).
     Type: String
     Default: 'false'
     AllowedValues: ['true', 'false']
@@ -67,7 +70,10 @@ Globals:
     Architectures: [arm64]
     CodeUri: backend/
     MemorySize: 512
-    Timeout: 15
+    # 25 s: the API's budget. HTTP API cuts every integration at 30 s, so a
+    # longer Lambda timeout would only let it work on after the caller got a 503.
+    # The scheduled jobs override this with 60 s (no API Gateway in front).
+    Timeout: 25
     Tracing: Disabled
     Environment:
       Variables:
@@ -102,8 +108,6 @@ Resources:
       BillingMode: PAY_PER_REQUEST
       PointInTimeRecoverySpecification:
         PointInTimeRecoveryEnabled: true
-      SSESpecification:
-        SSEEnabled: true
       TimeToLiveSpecification:
         AttributeName: ttl
         Enabled: true
@@ -394,6 +398,17 @@ Resources:
               Effect: Allow
               Action: [s3:PutObject, s3:GetObject]
               Resource: !Sub '${ProofBucket.Arn}/proofs/*'
+            # With ListBucket S3 can answer a missing proof with 404 instead of
+            # 403. Limited to the proofs/ prefix. HeadObject/GetObject carry no
+            # s3:prefix, so S3 may still say 403 for a missing key; the adapter
+            # treats 403 and 404 alike as "no photo" (Phase 8.1).
+            - Sid: ProofPhotosList
+              Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt ProofBucket.Arn
+              Condition:
+                StringLike:
+                  s3:prefix: ['proofs/*']
             - Sid: Alerts
               Effect: Allow
               Action: sns:Publish

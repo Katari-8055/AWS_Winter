@@ -1764,3 +1764,70 @@ The first `npm run verify` attempt **failed**: 21 tests in 8 files, mostly timeo
 - P8-5: an unused `STORAGE_SIGNING_SECRET` costs about USD 0.40 a month.
 - See `docs/BUGS.md`.
 - Suggested tag after review and commit: **`v1.2-aws-ready`**. Not committed, not tagged.
+
+## Phase 8.1 - fixes from the owner's template review. NOT deployed
+
+### What changed
+
+1. **S3 missing objects (P8-7).** The API role gets `s3:ListBucket` on the proof bucket,
+   with condition `s3:prefix` `proofs/*`. `S3Storage.head()` treats 403 and 404 alike as
+   "object missing", on the HeadObject and on the sniff GET. Any other error still
+   throws.
+   - The conditioned ListBucket may not turn a missing-key 403 into 404, because
+     HeadObject carries no prefix. The adapter's 403 handling covers that.
+   - Trade-off: a real permission bug now looks like a missing photo (PROOF_REQUIRED),
+     not a 500.
+2. **Checksums (P8-6).** New `createS3Client` with `requestChecksumCalculation` and
+   `responseChecksumValidation` = `WHEN_REQUIRED`.
+   - Checked by hand before the fix: on SDK 3.1193, a default client's presigned PUT
+     carries `x-amz-checksum-crc32` and `x-amz-sdk-checksum-algorithm`; with the setting,
+     neither.
+   - The S3 tests' helper now builds its client with `createS3Client`, so every S3 test
+     presigns as the Lambda does.
+3. **Reset keeps the ids (P8-2).** `POST /admin/reset-demo` reads the demo USER rows
+   (`readSeededUserIds` in `core/seed.ts`) before the wipe and passes them as
+   `SeedOptions.userIds`, including `lab`.
+   - It picks one sample user per role, plus the lab-flagged volunteer as `lab`. It
+     ignores the fixed second volunteer, and it refuses to guess on duplicates.
+   - Locally the ids are the defaults, so local behaviour is unchanged. `npm run
+     reset:aws` is unchanged.
+   - Template comment and DEPLOY_STEPS: `AllowDemoReset` is meant to be `true` on the
+     judged demo stack (sample data only). The parameter default stays `false`.
+4. **DynamoDB encryption.** `SSESpecification` removed from the table; DynamoDB's
+   default encryption at rest (AWS-owned key) applies.
+5. **API timeout.** The API Lambda `Timeout` is 25 s (HTTP API cuts integrations at
+   30 s). The jobs keep 60 s.
+6. **Amplify Node version.** `amplify.yml` preBuild runs `nvm install 22`,
+   `nvm use 22` and `node --version`; everything else is unchanged.
+   - Vite **6.4.6** requires Node `^18.0.0 || ^20.0.0 || >=22.0.0`.
+   - amazon-cognito-identity-js 10.0.3 requires `>=20`.
+   - So 22 satisfies both.
+
+### Tests (written first, seen red)
+
+- **`test/reset-demo-ids.test.ts` (4, new, non-default UUID ids):** red before the fix.
+  The route test failed on the real behaviour (it reseeded the default ids), and the 3
+  `readSeededUserIds` tests failed on the missing function.
+- **`test/storage-s3.test.ts` (+5):**
+  - Checksum config, and no `x-amz-checksum*` / `x-amz-sdk-checksum*` param in a
+    presigned PUT.
+  - 403 on HeadObject means missing.
+  - 403 or 404 on the sniff GET means missing.
+  - Other errors still throw (this one passed before the fix, as it should).
+- One lint fix: a type-only import of `S3Client` in that file.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npm run verify` (alone) | exit 0. Backend **53 files passed, 2 skipped / 578 passed, 4 skipped**. Frontend **16 / 133 passed** |
+| `sam validate --lint --region ap-south-1` | valid SAM Template, exit 0 |
+| `sam build` | Build Succeeded, 4 functions. The built template has `Timeout: 25` and ListBucket; `api.mjs` contains `WHEN_REQUIRED`. API bundle 2.14 MiB zipped (9.38 MiB unzipped) |
+| 20 parallel claims ×5 | **25/25 rounds `201=1 409=19 other=0`** |
+| Playwright | **6 passed** (1.2 min) |
+
+### Still not verifiable without AWS
+
+Whether S3 really answers 404 with the prefix-conditioned ListBucket, a real browser
+PUT to a presigned URL (P8-6 is proven by URL inspection only), and the Amplify build
+with nvm. The rest of the Phase 8 list still applies.
