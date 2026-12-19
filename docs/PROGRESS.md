@@ -1831,3 +1831,102 @@ The first `npm run verify` attempt **failed**: 21 tests in 8 files, mostly timeo
 Whether S3 really answers 404 with the prefix-conditioned ListBucket, a real browser
 PUT to a presigned URL (P8-6 is proven by URL inspection only), and the Amplify build
 with nvm. The rest of the Phase 8 list still applies.
+
+## Phase 9.1 - Amplify deploy fix (EMFILE). NOT committed
+
+The full Phase 9 (live AWS cut-over) write-up follows with `docs/CUTOVER_CHECKLIST.md`.
+
+### The failure
+
+Amplify's build stopped in `vite build` with `[vite:css] [postcss] EMFILE: too many open
+files ... noto-sans-gujarati-symbols-400-normal.woff` (`Promise.all (index 70)`). It built on
+Windows, which has no such open-files limit.
+
+- `index.css` imported each fontsource package's per-weight file (`400.css`), which pulls
+  **every** subset of that font, woff2 + woff: **166 font `url()`s**, all opened at once by
+  Vite's CSS url resolution. A build emitted **161 font files (2.95 MB)**.
+- The same limit also broke Rollup's module loading: in a Linux repro at 1024 open files the
+  first EMFILE was on `lucide-react/dist/esm/icons/lamp.js`, another run failed to resolve
+  `amazon-cognito-identity-js`. Same cause; whichever file comes first.
+
+### Why the other scripts are there
+
+The app ships 7 UI languages (`frontend/src/i18n/locales`: en, hi, mr, bn, te, ta, gu, commit
+`9cc3dc5`). Each Indian script has its own Noto Sans face so no language falls back to a
+mismatched or missing system font. Kept (owner decision, option B).
+
+### Font stack vs AGENTS.md
+
+AGENTS.md says "Inter font". The stack is **Plus Jakarta Sans Variable first**, Inter second:
+Jakarta (variable, Latin + Latin-ext + Vietnamese + Cyrillic-ext, every weight) draws all Latin
+text, so Inter is only a fallback for a glyph Jakarta lacks. Kept as it is (owner decision);
+recorded here so the difference is deliberate, not drift.
+
+### What changed
+
+1. **`frontend/src/fonts.css` (new):** 17 `@font-face` rules, one per face the UI uses:
+   Inter Latin 400/700; Noto Sans Devanagari, Bengali, Telugu, Tamil, Gujarati, each its own
+   script subset at 400/600/700. **woff2 only.** Each rule copies fontsource's own
+   `unicode-range` for that subset.
+   - Not fontsource's `<subset>-<weight>.css` files: those carry **no `unicode-range`**, so a
+     browser would download every fallback face in the stack to look for a glyph (a Tamil
+     page would fetch Inter, Devanagari, Bengali and Telugu first). Found by the new test.
+   - `index.css` imports Plus Jakarta Sans and `./fonts.css`; the stack is unchanged.
+2. **`frontend/vite.config.ts`:** `build.rollupOptions.maxParallelFileOps: 64` (default 1000).
+3. **`amplify.yml`:**
+   - First commands: `echo "amplify.yml (repo) in use"`, `node --version`, `npm --version`
+     (proof in the Amplify log that the file is used), then
+     `ulimit -n 65536 || ulimit -n "$(ulimit -Hn)" || true`.
+   - Install: `npm ci --workspace frontend --include-workspace-root --no-audit --no-fund`.
+     The old `--include-workspace-root=false` left out the root devDependencies, so
+     `tsc` was missing (`sh: 1: tsc: not found`).
+4. **`docs/DEPLOY_STEPS.md`:** `AMPLIFY_MONOREPO_APP_ROOT=frontend`, how to tell from the log
+   whether `amplify.yml` is used, and what to clear if not.
+
+### Amplify did not use `amplify.yml`
+
+The Amplify log ran `npm install` and `npm run build`: none of `amplify.yml`'s commands
+(no nvm, no `node --version`, no `npm ci`). Amplify used its own build spec. See
+DEPLOY_STEPS section 6 for what to check (monorepo root `frontend`,
+`AMPLIFY_MONOREPO_APP_ROOT`, no console override). With the new first lines the next log
+shows at once which spec ran.
+
+### Evidence
+
+| Check | Before | After |
+| --- | --- | --- |
+| Font files in `dist` (local build) | 161 (82 woff2 + 79 woff), 2,950,692 bytes | **20** (woff2), 672,908 bytes |
+| Font `url()`s resolved by Vite | 166 | 21 (Jakarta 4 + fonts.css 17) |
+| `unicode-range`s in the built CSS | per subset | 21, one per face |
+| Linux, `docker run --ulimit nofile=1024:1024 node:22`, repo piped in (no bind mount), the `amplify.yml` commands verbatim from `frontend/` | `EMFILE ... inter-latin-400-normal.woff`, exit 1 (source `origin/main` b0629f8) | `built in 7.53s`, 20 font files, exit 0 |
+| Same source at the default limit (1,048,576) | builds (8.71 s) | builds |
+
+Install line, Linux, node 22.24.0, open files 1024, repo inside the container:
+
+| Install | npm 10.9.9 | npm 11.2.0 | Packages | `tsc` | Build after |
+| --- | --- | --- | --- | --- | --- |
+| `npm ci` (root, all workspaces) | ok, 32 s | ok, 14 s | 439 (backend's too) | yes | ok |
+| **`npm ci --workspace frontend --include-workspace-root`** (chosen) | ok, 15 s | ok, 11 s | 337 | yes | ok |
+| old `... --include-workspace-root=false` | `tsc: not found` | | | no | fails |
+
+Test: `frontend/src/test/fonts.test.ts` (11): every UI language has a mapping; only Jakarta
+and `./fonts.css` are imported; each face is fontsource's own woff2 with fontsource's own
+`unicode-range`; the url() count stays <= 25; Inter is 400/700 behind Jakarta; and for each
+of hi, mr, bn, te, ta, gu the family is in the stack at 400/600/700 and its `unicode-range`
+covers **every** script character in that language's translation file. jsdom cannot render
+glyphs, so this pins the CSS contract the browser uses to pick a font. Against the old
+`index.css` it fails (1 of 11; the rest read the new `fonts.css`). One run failed to collect
+("Vitest failed to find the runner") and passed unchanged on re-run.
+
+### Known issues / caveats
+
+- **npm `Exit handler never called!`** crashed every `npm ci` in the first repro, which ran
+  from a Windows bind mount with Docker's network up but very slow. With the repo copied
+  into the container it did not happen again (8/8 installs ok). But Docker's network was
+  down by then (`getaddrinfo EAI_AGAIN`, also with `--dns 1.1.1.1`), so those installs ran
+  `--offline` from the npm cache: the crash is gone, but whether the bind mount or the
+  flaky network caused it is not separated.
+- npm 11 in the repro was the host's npm 11.2.0 copied into the container (no network to
+  install it); Node was the container's 22.24.0.
+- The `ulimit` guard cannot raise the soft limit above the hard limit (Docker's 1024 hard
+  limit: "Operation not permitted", build continues). The code changes are the fix.

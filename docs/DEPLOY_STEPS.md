@@ -139,6 +139,7 @@ Expected: `wrote <n> rows to winterrelief-...` and `password: the DEMO_PASSWORD 
 3. Tick **"My app is a monorepo"** and set the root directory to `frontend`. Amplify
    finds `amplify.yml` at the repo root.
 4. **Advanced settings → Environment variables:** paste the lines `outputs:env` printed:
+   - `AMPLIFY_MONOREPO_APP_ROOT=frontend`
    - `VITE_API_URL`
    - `VITE_AUTH_MODE=cognito`
    - `VITE_AWS_REGION`
@@ -147,6 +148,21 @@ Expected: `wrote <n> rows to winterrelief-...` and `password: the DEMO_PASSWORD 
    - `VITE_DEMO_PASSWORD` (the throwaway value from `.env.aws`)
 5. **Save and deploy.** Expected: Provision, Build and Deploy turn green in about 3 to 5
    minutes, and you get a URL like `https://main.d1abc2def3.amplifyapp.com`.
+   - **Check that the repo's `amplify.yml` is the one used.** The build log's preBuild must
+     start with `amplify.yml (repo) in use`, then `node --version`, `npm --version`, `open
+     files limit ...`, then `npm ci --workspace frontend --include-workspace-root`.
+   - **If the log shows plain `npm install` / `npm run build` instead** (Phase 9: it did),
+     Amplify is running its own build spec. Check: the app is a monorepo with root
+     directory `frontend`; `AMPLIFY_MONOREPO_APP_ROOT=frontend` is set; and **Hosting →
+     Build settings** shows the repo's spec (`applications:` → `appRoot: frontend`), not
+     a spec edited under "Customize build settings". Remove any such override, save, and
+     redeploy. The monorepo setting cannot be added to an existing app: recreate it.
+   - **`EMFILE: too many open files` during `vite build`** was the Phase 9 failure: the
+     build machine's open-files limit. Fixed in the code (fonts declared per script in
+     `frontend/src/fonts.css`, Rollup `maxParallelFileOps: 64`), with `ulimit` in
+     `amplify.yml` as a safety net. Reproduce on Linux:
+     `docker run --ulimit nofile=1024:1024 ... node:22` with the repo copied in (not a
+     Windows bind mount), then the `amplify.yml` commands from `frontend/`.
 6. **Hosting → Rewrites and redirects → Manage → Add rewrite:**
    - source `</^[^.]+$|\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|webmanifest)$)([^.]+$)/>`
    - target `/index.html`

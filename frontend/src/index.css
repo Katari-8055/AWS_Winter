@@ -3,32 +3,21 @@
 /*
  * Self-hosted so there is no CDN call from CloudFront in the AWS phase.
  *
- * Plus Jakarta Sans covers Latin only. Each Indian script gets its own Noto
- * Sans face (Devanagari for Hindi and Marathi, then Bengali, Telugu, Tamil,
- * Gujarati), so no screen falls back to a mismatched system font. Every
- * @font-face carries a unicode-range, so a browser downloads a script's font
- * only when text in that script is actually on screen.
+ * Plus Jakarta Sans (variable, every weight) draws all Latin text. Inter is
+ * only a fallback for a Latin-script glyph Jakarta lacks, so it ships Latin
+ * 400/700 only. Each Indian script gets its own Noto Sans face (Devanagari
+ * for Hindi and Marathi, then Bengali, Telugu, Tamil, Gujarati: the 7 UI
+ * languages in src/i18n/locales), so no screen falls back to a mismatched
+ * system font. Every @font-face carries a unicode-range, so a browser
+ * downloads a script's font only when text in that script is on screen.
+ *
+ * Phase 9 (Amplify deploy fix): Inter and the Noto faces are declared in
+ * ./fonts.css (own subset, woff2 only), not by importing fontsource's
+ * per-weight files, which pulled 166 url()s and hit the build machine's
+ * open-files limit. See the comment there.
  */
 @import '@fontsource-variable/plus-jakarta-sans';
-@import '@fontsource/inter/400.css';
-@import '@fontsource/inter/500.css';
-@import '@fontsource/inter/600.css';
-@import '@fontsource/inter/700.css';
-@import '@fontsource/noto-sans-devanagari/400.css';
-@import '@fontsource/noto-sans-devanagari/600.css';
-@import '@fontsource/noto-sans-devanagari/700.css';
-@import '@fontsource/noto-sans-bengali/400.css';
-@import '@fontsource/noto-sans-bengali/600.css';
-@import '@fontsource/noto-sans-bengali/700.css';
-@import '@fontsource/noto-sans-telugu/400.css';
-@import '@fontsource/noto-sans-telugu/600.css';
-@import '@fontsource/noto-sans-telugu/700.css';
-@import '@fontsource/noto-sans-tamil/400.css';
-@import '@fontsource/noto-sans-tamil/600.css';
-@import '@fontsource/noto-sans-tamil/700.css';
-@import '@fontsource/noto-sans-gujarati/400.css';
-@import '@fontsource/noto-sans-gujarati/600.css';
-@import '@fontsource/noto-sans-gujarati/700.css';
+@import './fonts.css';
 
 @theme {
   /* ---------------------------------------------------------- surfaces */

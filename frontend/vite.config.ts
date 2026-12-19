@@ -12,7 +12,19 @@ export default defineConfig({
    * `vite build` fails - `npm run verify` only typechecks, lints and tests, so
    * nothing else catches it.
    */
-  build: { outDir: 'dist', sourcemap: true, target: 'es2022' },
+  build: {
+    outDir: 'dist',
+    sourcemap: true,
+    target: 'es2022',
+    rollupOptions: {
+      /*
+       * Phase 9 (Amplify deploy fix): at most 64 files open at once while
+       * Rollup loads modules (default 1000). lucide-react's icon barrel alone
+       * opened enough to hit EMFILE under a 1024 open-files limit on Linux.
+       */
+      maxParallelFileOps: 64,
+    },
+  },
   test: {
     // Component tests need a DOM. The API client tests run here too and do not
     // care either way.

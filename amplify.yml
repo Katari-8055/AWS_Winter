@@ -15,13 +15,28 @@ applications:
       phases:
         preBuild:
           commands:
+            # Phase 9: proof in the Amplify log that THIS file is used. If the
+            # log starts with plain `npm install` instead, the console's build
+            # settings or app root are overriding it (docs/DEPLOY_STEPS.md).
+            - echo "amplify.yml (repo) in use"
+            - node --version
+            - npm --version
+            # Safety net for EMFILE ("too many open files") in the Vite build:
+            # raise the soft limit; if 65536 is above the hard limit, take the
+            # hard limit; never fail the build over it.
+            - ulimit -n 65536 || ulimit -n "$(ulimit -Hn)" || true
+            - echo "open files limit $(ulimit -n)"
             # Node 22, the same major as the Lambdas. Vite 6.4.6 needs
             # ^18 || ^20 || >=22; amazon-cognito-identity-js 10 needs >=20.
             - nvm install 22
             - nvm use 22
             - node --version
-            # npm workspaces: install from the repo root, where package-lock.json lives.
-            - cd .. && npm ci --workspace frontend --include-workspace-root=false && cd frontend
+            - npm --version
+            # npm workspaces: install from the repo root, where package-lock.json
+            # lives. --include-workspace-root brings the root devDependencies the
+            # build needs (typescript for `tsc`); the backend's are not installed.
+            # Checked on Linux, node 22, npm 10.9.9 and 11.2.0, open files 1024.
+            - cd .. && npm ci --workspace frontend --include-workspace-root --no-audit --no-fund && cd frontend
         build:
           commands:
             - npm run build
