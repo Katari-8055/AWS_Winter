@@ -57,10 +57,10 @@ export function StepTracker({ status }: { status: ClaimStatus }) {
               <span
                 className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition ${
                   done
-                    ? 'bg-accent-blue text-white'
+                    ? 'bg-pine text-navy'
                     : active
                       ? 'bg-amber text-navy ring-4 ring-amber/25'
-                      : 'bg-line text-ink-soft'
+                      : 'bg-surface text-ink-faint ring-1 ring-inset ring-line-strong'
                 }`}
                 aria-hidden="true"
               >
@@ -68,7 +68,7 @@ export function StepTracker({ status }: { status: ClaimStatus }) {
               </span>
               {index < STEPS.length - 1 ? (
                 <span
-                  className={`h-0.5 min-w-0 flex-1 rounded ${done ? 'bg-accent-blue' : 'bg-line'}`}
+                  className={`h-0.5 min-w-0 flex-1 rounded transition-colors ${done ? 'bg-pine' : 'bg-line-strong/60'}`}
                   aria-hidden="true"
                 />
               ) : null}

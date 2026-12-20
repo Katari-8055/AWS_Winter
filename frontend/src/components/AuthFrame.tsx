@@ -1,14 +1,13 @@
 /**
  * The frame for the screens outside the app: sign up, confirm the code, wait
- * for approval. Navy header (brand + language), ice-blue page, one card.
+ * for approval. The same split screen as sign-in: the winter scene on the
+ * left (a banner on a phone), the step itself on the right.
  * One main action per screen (AGENTS.md UX rules).
  */
 
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
-import { Snowflake } from 'lucide-react';
 import { LanguageSwitcher } from './LanguageSwitcher.jsx';
+import { AuthScene } from './AuthScene.jsx';
 
 export function AuthFrame({
   title,
@@ -22,27 +21,25 @@ export function AuthFrame({
   /** The sign-up form with its map needs more room than a code box. */
   wide?: boolean;
 }) {
-  const { t } = useTranslation();
   return (
-    <div className="min-h-screen bg-gradient-to-b from-app-from to-app-to">
-      <header className="bg-gradient-to-br from-nav-from to-nav-to text-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-2 text-lg font-extrabold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-          >
-            <Snowflake className="h-5 w-5" aria-hidden="true" />
-            {t('login.title')}
-          </Link>
-          <LanguageSwitcher tone="dark" />
-        </div>
-      </header>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+      <AuthScene />
 
-      <main className={`mx-auto px-4 py-8 sm:px-6 sm:py-12 ${wide ? 'max-w-3xl' : 'max-w-lg'}`}>
-        <h1 className="text-2xl font-extrabold tracking-tight text-ink">{title}</h1>
-        {lead ? <div className="mt-2 text-sm leading-relaxed text-ink-soft">{lead}</div> : null}
-        <div className="mt-6">{children}</div>
-      </main>
+      <div className="flex min-w-0 flex-col px-4 py-6 sm:px-8 lg:py-10">
+        {/* Above everything: a Hindi reader must not have to finish a step
+            before they can change the language. */}
+        <div className="flex justify-end">
+          <LanguageSwitcher tone="light" />
+        </div>
+
+        <main
+          className={`wr-page mx-auto mt-6 w-full lg:my-auto ${wide ? 'max-w-2xl' : 'max-w-md'}`}
+        >
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">{title}</h1>
+          {lead ? <div className="mt-2 text-sm leading-relaxed text-ink-soft">{lead}</div> : null}
+          <div className="mt-6">{children}</div>
+        </main>
+      </div>
     </div>
   );
 }

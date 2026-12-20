@@ -22,6 +22,7 @@ const SRC = resolve(HERE, '..');
 const NODE_MODULES = resolve(SRC, '../../node_modules');
 const INDEX_CSS = readFileSync(resolve(SRC, 'index.css'), 'utf8');
 const FONTS_CSS = readFileSync(resolve(SRC, 'fonts.css'), 'utf8');
+const DISPLAY_CSS = readFileSync(resolve(SRC, 'display-font.css'), 'utf8');
 
 /** UI language -> the Noto script that draws it (en is drawn by Plus Jakarta Sans). */
 const SCRIPT_OF: Record<string, { script: string; family: string } | null> = {
@@ -35,7 +36,9 @@ const SCRIPT_OF: Record<string, { script: string; family: string } | null> = {
 };
 const WEIGHTS = ['400', '600', '700'];
 
-const imports = [...INDEX_CSS.matchAll(/@import\s+'([^']+)'/g)].map((m) => m[1]!).filter((i) => i !== 'tailwindcss');
+const imports = [...INDEX_CSS.matchAll(/@import\s+'([^']+)'/g)]
+  .map((m) => m[1]!)
+  .filter((i) => i !== 'tailwindcss');
 
 interface Face {
   family: string;
@@ -86,15 +89,38 @@ describe('self-hosted fonts (Phase 9)', () => {
     expect(locales.sort()).toEqual(Object.keys(SCRIPT_OF).sort());
   });
 
-  it('imports only Plus Jakarta Sans and our own fonts.css, never a fontsource weight file', () => {
-    expect(imports).toEqual(['@fontsource-variable/plus-jakarta-sans', './fonts.css']);
+  it('imports only Plus Jakarta Sans and our own font files, never a fontsource weight file', () => {
+    expect(imports).toEqual([
+      '@fontsource-variable/plus-jakarta-sans',
+      './fonts.css',
+      './display-font.css',
+    ]);
     expect(FONTS_CSS).not.toMatch(/@import/);
+    expect(DISPLAY_CSS).not.toMatch(/@import/);
+  });
+
+  it('declares the display face (Fraunces) once, Latin woff2 only, exactly as fontsource does', () => {
+    const blocks = DISPLAY_CSS.split('@font-face').slice(1);
+    expect(blocks).toHaveLength(1);
+    const block = blocks[0]!;
+    const file = /url\('([^']+)'\)/.exec(block)![1]!;
+    expect(file).toBe('@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2');
+    expect(existsSync(resolve(NODE_MODULES, file))).toBe(true);
+    const source = cssOf('@fontsource-variable/fraunces')
+      .split('@font-face')
+      .find((b) => b.includes('fraunces-latin-wght-normal.woff2'))!;
+    expect(/unicode-range:\s*([^;]+);/.exec(block)![1]!.trim()).toBe(
+      /unicode-range:\s*([^;]+);/.exec(source)![1]!.trim(),
+    );
+    expect(block).toContain("font-family: 'Fraunces Variable'");
   });
 
   it('declares each face exactly as fontsource does: same woff2 file, same unicode-range', () => {
     expect(faces.length).toBe(17); // Inter 2 + 5 Noto scripts x 3 weights
     for (const face of faces) {
-      expect(face.file, face.file).toMatch(/^@fontsource\/[a-z-]+\/files\/[a-z-]+-\d{3}-normal\.woff2$/);
+      expect(face.file, face.file).toMatch(
+        /^@fontsource\/[a-z-]+\/files\/[a-z-]+-\d{3}-normal\.woff2$/,
+      );
       expect(existsSync(resolve(NODE_MODULES, face.file)), face.file).toBe(true);
       // fontsource's per-weight CSS declares every subset WITH its unicode-range.
       const [, pkg] = /^@fontsource\/([a-z-]+)\//.exec(face.file)!;
@@ -110,7 +136,8 @@ describe('self-hosted fonts (Phase 9)', () => {
   it('stays far below the url() count that broke the Amplify build (166)', () => {
     const urls =
       (cssOf('@fontsource-variable/plus-jakarta-sans').match(/url\(/g)?.length ?? 0) +
-      (FONTS_CSS.match(/url\(/g)?.length ?? 0);
+      (FONTS_CSS.match(/url\(/g)?.length ?? 0) +
+      (DISPLAY_CSS.match(/url\(/g)?.length ?? 0);
     expect(urls).toBeLessThanOrEqual(25);
   });
 
@@ -129,7 +156,9 @@ describe('self-hosted fonts (Phase 9)', () => {
       const own = faces.filter((f) => f.family === target.family);
       expect(own.map((f) => f.weight)).toEqual(WEIGHTS);
 
-      const text = strings(JSON.parse(readFileSync(resolve(SRC, `i18n/locales/${lang}.json`), 'utf8')));
+      const text = strings(
+        JSON.parse(readFileSync(resolve(SRC, `i18n/locales/${lang}.json`), 'utf8')),
+      );
       // The script's own letters, matras and digits (everything from U+0900 up).
       const scriptChars = new Set([...text.join('')].filter((c) => c.codePointAt(0)! >= 0x0900));
       expect(scriptChars.size, `${lang}.json has ${target.script} text`).toBeGreaterThan(20);

@@ -27,7 +27,8 @@
     "deliveries": "Deliveries",
     "organisations": "Organisations",
     "demoTools": "Demo tools",
-    "registrations": "Sign-ups"
+    "registrations": "Sign-ups",
+    "more": "More"
   },
   "urgency": {
     "CRITICAL": "Critical",
@@ -82,7 +83,21 @@
     "signInButton": "Sign in",
     "newHere": "New here?",
     "createAccount": "Create an account",
-    "orDemo": "or try a demo account"
+    "orDemo": "or try a demo account",
+    "scene": {
+      "match": "Matched to the shelter that needs it most",
+      "safe": "No double-booking: the server checks every claim",
+      "proof": "A photo proof trail for every delivery"
+    },
+    "roleName": {
+      "volunteer": "Volunteer",
+      "shelter": "Shelter Manager",
+      "centre": "Donation Centre Staff",
+      "admin": "Administrator"
+    },
+    "demoTag": "Demo",
+    "enter": "Explore",
+    "jumpToDemo": "Try a demo account"
   },
   "board": {
     "title": "Bundles that need a volunteer",
@@ -99,7 +114,20 @@
     "emptyBody": "Nothing is waiting for a volunteer right now. This board refreshes every few seconds, so leave it open and a new request will appear here.",
     "claimedToast": "Claimed {{what}}. Collect before the pickup window closes.",
     "replayToast": "That claim was already registered. Nothing was double-booked.",
-    "item": "item"
+    "item": "item",
+    "eyebrow": "Relief opportunities",
+    "stats": {
+      "open": "Open bundles",
+      "critical": "Critical",
+      "people": "People waiting",
+      "nearest": "Nearest pickup",
+      "km": "{{km}} km"
+    },
+    "laneNow": "Just now",
+    "laneCritical": "Critical now",
+    "laneCriticalHint": "Shelters that need warmth tonight. They lead the board.",
+    "laneMore": "More bundles",
+    "laneAll": "All bundles"
   },
   "task": {
     "needed": "{{count}} × {{item}} needed",
@@ -124,7 +152,10 @@
     "nothingElse": "Nothing else is open for you right now. The board refreshes every few seconds.",
     "whyThisMatchQ": "Why this match?",
     "noBreakdown": "No breakdown was sent for this match.",
-    "pickUpHere": "Pick up here"
+    "pickUpHere": "Pick up here",
+    "deliverTo": "Deliver to",
+    "matchShort": "match",
+    "coverAria": "This centre can cover {{covered}} of the {{needed}} still needed"
   },
   "factors": {
     "urgency": "Urgency",
@@ -168,7 +199,12 @@
     "shelterConfirmed": "The shelter has confirmed receipt. Thank you.",
     "awaitingConfirm": "Delivered. Waiting for the shelter to confirm receipt.",
     "emptyTitleShort": "Nothing claimed yet",
-    "subtitleShort": "Every bundle you have claimed, and what it is waiting for."
+    "subtitleShort": "Every bundle you have claimed, and what it is waiting for.",
+    "eyebrow": "Your journeys",
+    "groupActive": "On the road",
+    "groupDone": "Delivered",
+    "groupClosed": "Closed",
+    "itemsDelivered": "Items delivered"
   },
   "newRequest": {
     "title": "Ask for items",
@@ -196,7 +232,16 @@
     "errorQty": "Ask for at least one item.",
     "errorPeople": "People covered cannot be negative.",
     "raiseRequest": "Raise this request",
-    "raisedToast": "Request raised. Volunteers can see it on the board now."
+    "raisedToast": "Request raised. Volunteers can see it on the board now.",
+    "urgencyHint": {
+      "CRITICAL": "Leads the board",
+      "HIGH": "Ranks high",
+      "NORMAL": "Standard place",
+      "LOW": "Ranks last"
+    },
+    "previewTitle": "What volunteers will see",
+    "previewNeeded": "{{qty}} × {{item}} needed",
+    "previewNote": "Urgency, your area's cold and the distance to stock decide where it sits on the volunteers' board."
   },
   "requests": {
     "title": "Our requests",
@@ -276,7 +321,12 @@
     "historyEmptyBody": "Requests move here once everything has been received and confirmed, or once they are cancelled.",
     "historyNote": "Finished requests, newest first. Open one to see its deliveries and proof photos.",
     "cancelledOn": "Cancelled {{when}}",
-    "viewDetails": "View details"
+    "viewDetails": "View details",
+    "eyebrow": "Your shelter",
+    "eyebrowAll": "Every shelter",
+    "receivedAria": "{{received}} of {{needed}} received",
+    "waitingConfirm_one": "{{count}} delivery waiting for you to confirm",
+    "waitingConfirm_other": "{{count}} deliveries waiting for you to confirm"
   },
   "admin": {
     "title": "Overview",
@@ -310,7 +360,19 @@
     "loadingShortages": "Loading shortages",
     "loadingActivity": "Loading activity",
     "activityEmptyTitle": "Nothing has happened yet",
-    "activityEmptyBody": "Claims, deliveries and weather changes appear here as they happen."
+    "activityEmptyBody": "Claims, deliveries and weather changes appear here as they happen.",
+    "eyebrow": "Network overview",
+    "statusWeather": "Weather data",
+    "statusUpdated": "Figures as of",
+    "impactTitle": "Impact",
+    "impactHint": "Confirmed outcomes only. Proof Lab runs are never counted here.",
+    "heroFooter": "{{count}} winter items confirmed received by shelters",
+    "trendLabel": "Claims and confirmations, last 12 hours",
+    "trendEmpty": "No claims in the last 12 hours",
+    "trendAria": "Last 12 hours: {{claimed}} claims and {{confirmed}} confirmations",
+    "criticalNone": "No critical request is open right now.",
+    "shortOf": "{{remaining}} {{item}} short",
+    "coveredAria": "{{got}} of {{needed}} covered"
   },
   "errors": {
     "retry": "Try again",
@@ -375,7 +437,9 @@
     "justNow": "just now",
     "minutesAgo": "{{count}}m ago",
     "hoursAgo": "{{count}}h ago",
-    "daysAgo": "{{count}}d ago"
+    "daysAgo": "{{count}}d ago",
+    "groupNew": "New",
+    "groupEarlier": "Earlier"
   },
   "stepper": {
     "fewer": "One fewer {{unit}}",
@@ -412,10 +476,14 @@
     "working": "Working…",
     "verified": "Verified",
     "keepIt": "Keep it",
-    "verifiedTitle": "An admin has verified this organisation"
+    "verifiedTitle": "An admin has verified this organisation",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "close": "Close"
   },
   "shell": {
-    "clearSearch": "Clear the search"
+    "clearSearch": "Clear the search",
+    "workspace": "Workspace"
   },
   "dash": {
     "searchPlaceholder": "Search shortages and activity",
@@ -468,7 +536,11 @@
     "rowTotal": "Centre total",
     "noStock": "This centre has no stock recorded.",
     "emptyTitle": "No donation centres yet",
-    "emptyBody": "Centres appear here once they are added to the sample data."
+    "emptyBody": "Centres appear here once they are added to the sample data.",
+    "eyebrow": "Inventory",
+    "gridCaption": "Available stock at each centre, by item",
+    "gridHint": "Each cell is what is available there. Deeper green means more.",
+    "heldShort": "held"
   },
   "adminDeliveries": {
     "title": "Deliveries",
@@ -501,18 +573,28 @@
     "emptyTitle": "No deliveries yet",
     "emptyBody": "Once a volunteer claims a bundle it appears here, and every step after it is timed.",
     "filterEmptyTitle": "Nothing in this view",
-    "filterEmptyBody": "No delivery has this status right now. Choose All to see every one."
+    "filterEmptyBody": "No delivery has this status right now. Choose All to see every one.",
+    "eyebrow": "Every journey"
   },
   "adminOrgs": {
     "title": "Organisations",
     "lead": "Every donation centre and shelter in the network. Verify one to show its badge to volunteers and shelters.",
     "centres": "{{count}} centres",
-    "shelters": "{{count}} shelters"
+    "shelters": "{{count}} shelters",
+    "eyebrow": "Network",
+    "centresLabel": "Centres",
+    "sheltersLabel": "Shelters",
+    "verifiedLabel": "Verified"
   },
   "adminTools": {
     "title": "Demo tools",
     "lead": "Controls for presenting the sample data. They act through the same code paths the scheduled jobs use.",
-    "weatherSubtitle": "Weather source: {{mode}}. A colder area moves its shelters up the task board."
+    "weatherSubtitle": "Weather source: {{mode}}. A colder area moves its shelters up the task board.",
+    "eyebrow": "Presenter controls",
+    "labEyebrow": "Proof Lab",
+    "labBody": "Race volunteers against the same bundle and watch the database refuse the double-booking.",
+    "labGo": "Open the lab",
+    "dangerZone": "Careful"
   },
   "signup": {
     "title": "Create your account",
@@ -605,6 +687,12 @@
       "tapMap": "Tap the map to place your pin.",
       "locating": "Finding you…",
       "useMine": "Use my location"
+    },
+    "steps": {
+      "aria": "Sign-up steps",
+      "role": "Role",
+      "details": "Details",
+      "code": "Confirm email"
     }
   },
   "pending": {
@@ -631,7 +719,8 @@
     "approved": {
       "title": "You are approved",
       "body": "Opening WinterRelief…"
-    }
+    },
+    "stepReview": "Admin review"
   },
   "registrations": {
     "title": "Sign-ups",
@@ -660,6 +749,7 @@
     "rejectTitle": "Reject {{name}}?",
     "rejectBody": "They will see that the sign-up was not approved, and can correct it and apply again.",
     "reasonLabel": "Reason (optional)",
-    "reasonHint": "Shown to them. Say what to fix, e.g. \"phone number did not answer\"."
+    "reasonHint": "Shown to them. Say what to fix, e.g. \"phone number did not answer\".",
+    "eyebrow": "Review queue"
   }
 }

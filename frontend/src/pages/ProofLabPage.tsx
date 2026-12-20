@@ -10,9 +10,18 @@
  */
 
 import { useCallback, useState } from 'react';
-import { FlaskConical, Globe, Play, RotateCcw, Server } from 'lucide-react';
+import {
+  ArrowRight,
+  Database,
+  FlaskConical,
+  Globe,
+  Play,
+  RotateCcw,
+  Server,
+  ShieldCheck,
+  Zap,
+} from 'lucide-react';
 import { Button } from '../components/Button.jsx';
-import { SnowHills } from '../components/ui/SnowWave.jsx';
 import { Snowfall } from '../components/ui/Snowfall.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
 import { ProofLabResults } from '../components/ProofLabResults.jsx';
@@ -136,51 +145,115 @@ export default function ProofLabPage() {
     });
   }, [push, resetLab]);
 
+  const stages = [
+    { icon: Database, figure: LAB.qty, label: 'blankets in the lab centre' },
+    { icon: Zap, figure: LAB.attempts, label: `claims for all ${LAB.qty}, fired together` },
+    { icon: ShieldCheck, figure: 1, label: `can win; ${LAB.attempts - 1} must be refused` },
+  ];
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <header className="relative isolate overflow-hidden rounded-card border border-line bg-gradient-to-br from-nav-from to-nav-to p-6 text-white shadow-card sm:p-8">
-        <Snowfall className="opacity-70" />
-        <p className="relative inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white/90 ring-1 ring-inset ring-white/20">
-          <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
-          Live concurrency test · sample data
-        </p>
-        <h1 className="relative mt-3 text-3xl font-extrabold tracking-tight">Proof Lab</h1>
-        <p className="relative mt-2 max-w-2xl leading-relaxed text-white/85">
-          The Proof Lab centre holds exactly {LAB.qty} blankets. Pressing the button below fires{' '}
-          {LAB.attempts} real claims for all {LAB.qty} of them at once, through the same claim code a
-          volunteer&apos;s claim runs. Exactly one can succeed: the stock change and the claim are written in a
-          single conditional transaction, so the other {LAB.attempts - 1} are refused by the
-          database rather than by this page.
-        </p>
-        <p className="relative mt-2 max-w-2xl text-sm leading-relaxed text-white/70">
-          These fixtures are isolated. They never appear on the task board, the map or the KPI
-          tiles, and resetting the lab leaves every other centre, request and delivery untouched.
-        </p>
-        <SnowHills className="text-white" />
+    <div className="space-y-6">
+      {/* ------------------------------------------------------- the rig */}
+      <header className="relative isolate overflow-hidden rounded-card bg-navy text-white shadow-lift">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 opacity-[0.07] [background-image:linear-gradient(rgb(255_255_255)_1px,transparent_1px),linear-gradient(90deg,rgb(255_255_255)_1px,transparent_1px)] [background-size:32px_32px]"
+        />
+        <Snowfall className="-z-10 opacity-50" />
+        <div className="p-6 sm:p-8">
+          <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white/90 ring-1 ring-inset ring-white/20">
+            <FlaskConical className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
+            Live concurrency test · sample data
+          </p>
+          <h1 className="wr-display mt-4 text-4xl sm:text-5xl">Proof Lab</h1>
+          <p className="mt-3 max-w-3xl leading-relaxed text-white/80">
+            The Proof Lab centre holds exactly {LAB.qty} blankets. Pressing the button below fires{' '}
+            {LAB.attempts} real claims for all {LAB.qty} of them at once, through the same claim
+            code a volunteer&apos;s claim runs. Exactly one can succeed: the stock change and the
+            claim are written in a single conditional transaction, so the other {LAB.attempts - 1}{' '}
+            are refused by the database rather than by this page.
+          </p>
+
+          {/* The experiment, as three stages. Words carry it; the figures are emphasis. */}
+          <ol className="mt-7 grid gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr] md:items-stretch">
+            {stages.map((stage, i) => (
+              <li key={stage.label} className="contents">
+                <div className="flex items-center gap-4 rounded-control bg-white/[0.06] p-4 ring-1 ring-inset ring-white/12">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-white/10 text-amber">
+                    <stage.icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <p className="min-w-0">
+                    <span className="wr-figure block text-3xl leading-none">{stage.figure}</span>
+                    <span className="mt-1 block text-xs text-white/70">{stage.label}</span>
+                  </p>
+                </div>
+                {i < stages.length - 1 ? (
+                  <span
+                    className="hidden items-center justify-center text-white/40 md:flex"
+                    aria-hidden="true"
+                  >
+                    <ArrowRight className="h-5 w-5" />
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+
+          {/* Twenty claims, drawn. Decorative: the sentence above says it. */}
+          <div className="mt-5 flex flex-wrap gap-1.5" aria-hidden="true">
+            {Array.from({ length: LAB.attempts }, (_, i) => (
+              <span
+                key={i}
+                className={`h-2.5 w-2.5 rounded-full transition-colors duration-500 ${
+                  running
+                    ? 'wr-ring bg-amber/80'
+                    : run
+                      ? i < run.result.successes
+                        ? 'bg-[#5fb68a]'
+                        : 'bg-white/25'
+                      : 'bg-white/20'
+                }`}
+                style={running ? { animationDelay: `${i * 40}ms` } : undefined}
+              />
+            ))}
+          </div>
+
+          <div className="mt-7 flex flex-wrap gap-3">
+            <Button
+              size="lg"
+              onClick={() => void fire()}
+              busy={running}
+              busyLabel="Firing 20 claims…"
+            >
+              <Play className="h-4 w-4" aria-hidden="true" />
+              Fire {LAB.attempts} simultaneous claims
+            </Button>
+            <Button
+              variant="dark"
+              size="lg"
+              onClick={onReset}
+              busy={resetLab.isPending}
+              busyLabel="Resetting…"
+              disabled={running}
+            >
+              <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              Reset lab
+            </Button>
+          </div>
+          <p className="mt-4 max-w-3xl text-sm leading-relaxed text-white/60">
+            These fixtures are isolated. They never appear on the task board, the map or the KPI
+            tiles, and resetting the lab leaves every other centre, request and delivery untouched.
+          </p>
+        </div>
       </header>
 
-      <div className="flex flex-wrap gap-3">
-        <Button onClick={() => void fire()} busy={running} busyLabel="Firing 20 claims…">
-          <Play className="h-4 w-4" aria-hidden="true" />
-          Fire {LAB.attempts} simultaneous claims
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={onReset}
-          busy={resetLab.isPending}
-          busyLabel="Resetting…"
-          disabled={running}
-        >
-          <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          Reset lab
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-card border border-line bg-surface p-4 text-sm shadow-card">
-        <p className="flex max-w-2xl items-start gap-2 leading-relaxed text-ink">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4 text-sm shadow-card sm:p-5">
+        <p className="flex max-w-3xl items-start gap-3 leading-relaxed text-ink">
           {mode === 'server' ? (
             <>
-              <Server className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-ice text-accent-blue">
+                <Server className="h-4 w-4" aria-hidden="true" />
+              </span>
               <span>
                 {onAws
                   ? '20 simultaneous claims, executed inside one Lambda against real DynamoDB.'
@@ -190,7 +263,9 @@ export default function ProofLabPage() {
             </>
           ) : (
             <>
-              <Globe className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-ice text-accent-blue">
+                <Globe className="h-4 w-4" aria-hidden="true" />
+              </span>
               <span>
                 20 separate HTTP requests from this browser, one claim each.
                 {onAws
@@ -201,7 +276,7 @@ export default function ProofLabPage() {
           )}
         </p>
         <Button
-          variant="ghost"
+          variant="secondary"
           onClick={() => setMode(mode === 'server' ? 'browser' : 'server')}
           disabled={running}
         >
@@ -214,9 +289,10 @@ export default function ProofLabPage() {
 
       {running ? (
         <p
-          className="rounded-card border border-line bg-surface p-5 font-semibold text-ink-soft shadow-card"
+          className="flex items-center gap-3 rounded-card border border-amber/40 bg-amber-soft p-5 font-semibold text-amber-deep shadow-card"
           aria-busy="true"
         >
+          <Zap className="h-5 w-5 shrink-0" aria-hidden="true" />
           Waiting for the server to settle {LAB.attempts} claims…
         </p>
       ) : null}
@@ -231,7 +307,7 @@ export default function ProofLabPage() {
       ) : null}
 
       {!run && !running ? (
-        <p className="rounded-card border border-dashed border-line bg-surface/70 p-8 text-center leading-relaxed text-ink-soft">
+        <p className="rounded-card border-2 border-dashed border-line-strong/60 bg-surface p-10 text-center leading-relaxed text-ink-soft">
           No run yet. Press the button and watch the server refuse nineteen of them.
         </p>
       ) : null}

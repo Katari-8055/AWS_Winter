@@ -18,49 +18,77 @@
  */
 @import '@fontsource-variable/plus-jakarta-sans';
 @import './fonts.css';
+@import './display-font.css';
 
 @theme {
+  /*
+   * Phase 12 - "Midnight" (Figma option B, chosen by the team). The whole app
+   * sits on deep night blue and every card is the same raised winter-blue
+   * surface: no white cards anywhere. Token NAMES are unchanged, so every
+   * screen picks up the dark values; only the values flipped.
+   *   - ink is now LIGHT text on the dark surfaces.
+   *   - accents are lifted pastels that keep 4.5:1+ on the card surface, so a
+   *     solid accent fill carries navy text, never white.
+   *   - navy stays the darkest chrome (sidebar, headers, bands) and the ink
+   *     on amber buttons; amber stays the one warm action colour.
+   */
+
   /* ---------------------------------------------------------- surfaces */
-  --color-surface: #ffffff;
-  --color-surface-sunk: #f7faff;
-  --color-line: #dce6f7;
-  --color-app-from: #e8f0fd;
-  --color-app-to: #f4f8ff;
+  --color-surface: #12263c;
+  --color-surface-sunk: #0e2033;
+  --color-line: #223b56;
+  --color-line-strong: #2f4b69;
+  --color-app-from: #0d1e31;
+  --color-app-to: #0a1828;
+  --color-frost: #0e2033;
+  --color-snow: #10233a;
+  --color-canvas: #0a1828;
 
   /* ------------------------------------------------- navy / sidebar ---- */
-  --color-nav-from: #0f1f42;
-  --color-nav-to: #263c6c;
+  --color-nav-from: #0b1f33;
+  --color-nav-to: #132b45;
+  --color-winter: #1e3a5f;
+  --color-winter-soft: #2c4f7a;
 
   /* ------------------------------------------------------------- text */
-  --color-ink: #0f1e3d;
-  --color-ink-soft: #52617d;
+  --color-ink: #eef3f8;
+  --color-ink-soft: #b7c5d3;
+  --color-ink-faint: #8a9bb0;
 
   /* ---------------------------------------------------------- accents */
-  --color-accent-blue: #2563eb;
-  --color-accent-green: #0e8a5f;
-  --color-accent-orange: #ea580c;
-  --color-accent-red: #d92d20;
-  --color-accent-purple: #5b3fc4;
+  --color-accent-blue: #8db9f2;
+  --color-accent-green: #7dd3a6;
+  --color-accent-orange: #f7a65e;
+  --color-accent-red: #ff8b7e;
+  --color-accent-purple: #b9a8ff;
+
+  --color-pine: #7dd3a6;
+  --color-pine-soft: #163a2e;
 
   /*
-   * Kept from the original scheme: amber stays the primary action colour
-   * (AGENTS.md UX rules) and navy still anchors headers and dark type.
+   * Amber stays the primary action colour (AGENTS.md UX rules) and navy still
+   * anchors the darkest chrome. amber-deep is amber's readable INK on the dark
+   * card (it was the dark amber ink on white); amber-soft is a dark amber tint.
+   * ice is a dark blue tint behind a blue icon or chip.
    */
   --color-navy: #0b1f33;
-  --color-ice: #eaf2f8;
+  --color-ice: #17324d;
   --color-amber: #f5a524;
+  --color-amber-deep: #f7b955;
+  --color-amber-soft: #33280f;
 
-  --color-urgency-critical: #d92d20;
-  --color-urgency-high: #ea580c;
-  --color-urgency-normal: #2563eb;
-  --color-urgency-low: #6b7280;
+  --color-urgency-critical: #ff8b7e;
+  --color-urgency-high: #f7a65e;
+  --color-urgency-normal: #8db9f2;
+  --color-urgency-low: #a6b3c3;
 
   /* ----------------------------------------------------------- shape */
-  --radius-card: 20px;
-  --radius-control: 12px;
+  --radius-card: 14px;
+  --radius-control: 10px;
 
-  --shadow-card: 0 1px 2px rgb(15 30 61 / 0.04), 0 10px 28px -14px rgb(37 99 235 / 0.22);
-  --shadow-lift: 0 2px 4px rgb(15 30 61 / 0.05), 0 18px 38px -16px rgb(37 99 235 / 0.3);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 24px -16px rgb(0 0 0 / 0.6);
+  --shadow-lift: 0 2px 4px rgb(0 0 0 / 0.3), 0 22px 40px -18px rgb(0 0 0 / 0.7);
+  --shadow-glow: 0 10px 30px -12px rgb(245 165 36 / 0.55);
 
   /* ---------------------------------------------------------- motion */
   --ease-rise: cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -69,6 +97,15 @@
     'Plus Jakarta Sans Variable', 'Inter', 'Noto Sans Devanagari', 'Noto Sans Bengali',
     'Noto Sans Telugu', 'Noto Sans Tamil', 'Noto Sans Gujarati', ui-sans-serif, system-ui,
     -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /*
+   * Titles and big figures. Latin falls to Fraunces; every Indian script falls
+   * through to the same Noto faces as the body, so a Hindi title never meets a
+   * system serif.
+   */
+  --font-display:
+    'Fraunces Variable', 'Noto Sans Devanagari', 'Noto Sans Bengali', 'Noto Sans Telugu',
+    'Noto Sans Tamil', 'Noto Sans Gujarati', Georgia, 'Times New Roman', serif;
 }
 
 html,
@@ -79,12 +116,18 @@ body,
 
 body {
   margin: 0;
-  background-color: var(--color-app-to);
-  background-image: linear-gradient(160deg, var(--color-app-from) 0%, var(--color-app-to) 55%);
-  background-attachment: fixed;
+  background-color: var(--color-canvas);
+  /* A faint winter-blue light from the top of the page; not a decorative gradient. */
+  background-image: linear-gradient(180deg, var(--color-app-from) 0, var(--color-canvas) 420px);
+  background-repeat: no-repeat;
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Native controls (date pickers, scrollbars, autofill) render in dark too. */
+:root {
+  color-scheme: dark;
 }
 
 /*
@@ -98,6 +141,41 @@ body {
 :lang(ta),
 :lang(gu) {
   line-height: 1.6;
+}
+
+/* ---------------------------------------------------------- display */
+
+/* Editorial titles: Fraunces, tight but not cramped. */
+.wr-display {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  font-optical-sizing: auto;
+}
+
+/* Big figures line up column to column. */
+.wr-figure {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: lining-nums tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+/* An uppercase label above a title or a figure. */
+.wr-eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Hides a horizontal scroll row's bar, the row still scrolls by touch. */
+.wr-no-scrollbar {
+  scrollbar-width: none;
+}
+.wr-no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* ------------------------------------------------------------- motion */
@@ -150,6 +228,84 @@ body {
   to {
     transform: translate3d(var(--drift, 18px), 112%, 0);
     opacity: 0;
+  }
+}
+
+/* Side to side, on its own period, inside a falling flake (Snowfall.tsx). */
+@keyframes wr-sway {
+  0%,
+  100% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(5px);
+  }
+}
+
+/* A screen arriving: a short fade with a small rise, never a slide. */
+@keyframes wr-page {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A dialog settling into place over its backdrop. */
+@keyframes wr-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes wr-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* A disclosure opening: a short drop and fade, no height animation. */
+@keyframes wr-expand {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* A sheet rising from the bottom edge of a phone. */
+@keyframes wr-sheet {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* A toast coming up from the edge it is anchored to. */
+@keyframes wr-toast {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -218,6 +374,38 @@ body {
 
 .wr-fall {
   animation: wr-fall linear infinite both;
+}
+
+.wr-sway {
+  animation: wr-sway 3.6s ease-in-out infinite;
+}
+
+/*
+ * 280ms with `both`: the end state is `transform: none`, so once it lands the
+ * page is not a containing block for fixed dialogs inside it.
+ */
+.wr-page {
+  animation: wr-page 280ms var(--ease-rise) both;
+}
+
+.wr-pop {
+  animation: wr-pop 220ms var(--ease-rise) both;
+}
+
+.wr-fade-in {
+  animation: wr-fade-in 180ms ease-out both;
+}
+
+.wr-toast {
+  animation: wr-toast 260ms var(--ease-rise) both;
+}
+
+.wr-sheet {
+  animation: wr-sheet 280ms var(--ease-rise) both;
+}
+
+.wr-expand {
+  animation: wr-expand 220ms var(--ease-rise) both;
 }
 
 .wr-pulse-ring {
@@ -299,6 +487,13 @@ body {
   .wr-draw,
   .wr-ring,
   .wr-fall,
+  .wr-sway,
+  .wr-page,
+  .wr-pop,
+  .wr-fade-in,
+  .wr-toast,
+  .wr-sheet,
+  .wr-expand,
   .wr-pulse-ring,
   .wr-grow,
   .wr-zoom,
@@ -309,6 +504,12 @@ body {
   }
 
   .wr-rise,
+  .wr-page,
+  .wr-pop,
+  .wr-fade-in,
+  .wr-toast,
+  .wr-sheet,
+  .wr-expand,
   .wr-grow {
     opacity: 1;
     transform: none;
@@ -326,4 +527,49 @@ body {
   .wr-fall {
     display: none;
   }
+}
+
+/* ------------------------------------------------------------- maps */
+
+/*
+ * Midnight maps. The OpenStreetMap tiles are light, so they are inverted and
+ * turned back to their own hues, which gives a night map without a second
+ * tile provider or an API key. Pins and lines are not in the tile pane, so
+ * they keep their real colours. Leaflet's own CSS loads after this file, so
+ * each rule is scoped under .leaflet-container to win on specificity.
+ */
+.leaflet-container.leaflet-container {
+  background: var(--color-surface-sunk);
+  font-family: var(--font-sans);
+}
+.leaflet-container .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.88) saturate(0.6);
+}
+.leaflet-container .leaflet-popup-content-wrapper,
+.leaflet-container .leaflet-popup-tip {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-lift);
+}
+.leaflet-container .leaflet-popup-content-wrapper {
+  border: 1px solid var(--color-line-strong);
+}
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--color-ink-soft);
+}
+.leaflet-container .leaflet-bar a,
+.leaflet-container .leaflet-bar a:hover {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  border-bottom-color: var(--color-line);
+}
+.leaflet-container .leaflet-bar {
+  border-color: var(--color-line-strong);
+}
+.leaflet-container .leaflet-control-attribution {
+  background: rgb(10 24 40 / 0.75);
+  color: var(--color-ink-faint);
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-accent-blue);
 }

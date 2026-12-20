@@ -7,10 +7,9 @@
  */
 
 import { useState } from 'react';
-import { BadgeCheck, Building2, Home } from 'lucide-react';
+import { BadgeCheck, Building2, Home, MapPin, ShieldAlert } from 'lucide-react';
 import { Button } from './Button.jsx';
 import { ErrorText } from './ErrorText.jsx';
-import { VerifiedBadge } from './VerifiedBadge.jsx';
 import { useVerifyOrg } from '../hooks/useApi.js';
 import type { Org } from '../api/types.js';
 
@@ -23,45 +22,102 @@ export function VerifyOrgsList({ orgs }: { orgs: readonly Org[] }) {
     .filter((o) => o.lab !== true)
     .sort((a, b) => Number(a.verified) - Number(b.verified) || a.name.localeCompare(b.name));
 
-  return (
-    <div className="space-y-3">
-      <ul className="divide-y divide-line/70 rounded-control border border-line bg-surface">
-        {rows.map((org) => (
-          <li key={org.orgId} className="flex items-center gap-3 p-3">
-            {org.type === 'centre' ? (
-              <Building2 className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-            ) : (
-              <Home className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-            )}
-            <span className="min-w-0 flex-1">
-              {/* Wraps rather than truncates: a half-shown name is no use to
-                  somebody deciding whether to vouch for it. */}
-              <span className="block font-semibold leading-snug text-ink">{org.name}</span>
-              <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-                {org.type === 'centre' ? 'Donation centre' : 'Shelter'} · {org.area}
-                {org.verified ? <VerifiedBadge /> : null}
-              </span>
-            </span>
+  const groups = [
+    {
+      type: 'centre' as const,
+      title: 'Donation centres',
+      icon: Building2,
+      tone: 'bg-ice text-accent-blue',
+    },
+    {
+      type: 'shelter' as const,
+      title: 'Shelters',
+      icon: Home,
+      tone: 'bg-amber-soft text-amber-deep',
+    },
+  ];
 
-            <Button
-              className="shrink-0"
-              variant={org.verified ? 'ghost' : 'primary'}
-              busy={pendingId === org.orgId && verify.isPending}
-              busyLabel="Saving…"
-              onClick={() => {
-                setPendingId(org.orgId);
-                verify.mutate({ orgId: org.orgId, verified: !org.verified });
-              }}
+  return (
+    <div className="space-y-8">
+      {groups.map((group) => {
+        const list = rows.filter((o) => o.type === group.type);
+        if (list.length === 0) return null;
+        return (
+          <section key={group.type} aria-labelledby={`orgs-${group.type}`} className="space-y-4">
+            <h2
+              id={`orgs-${group.type}`}
+              className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-ink"
             >
-              <BadgeCheck className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {org.verified ? 'Remove verification' : 'Verify'}
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full ${group.tone}`}
+              >
+                <group.icon className="h-4 w-4" aria-hidden="true" />
               </span>
-              <span className="sm:hidden">{org.verified ? 'Remove' : 'Verify'}</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
+              {group.title}
+              <span className="rounded-full bg-surface-sunk px-2 py-0.5 text-xs font-bold tabular-nums text-ink-soft ring-1 ring-inset ring-line">
+                {list.length}
+              </span>
+            </h2>
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {list.map((org) => (
+                <li key={org.orgId} className="min-w-0">
+                  <article
+                    className={`flex h-full flex-col rounded-card border bg-surface p-5 shadow-card transition duration-200 hover:shadow-lift ${
+                      org.verified ? 'border-line' : 'border-amber/50'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <span
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-control ${group.tone}`}
+                      >
+                        <group.icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      {/* Wraps rather than truncates: a half-shown name is no use to
+                          somebody deciding whether to vouch for it. */}
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold leading-snug text-ink">{org.name}</h3>
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-soft">
+                          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                          {org.type === 'centre' ? 'Donation centre' : 'Shelter'} · {org.area}
+                        </p>
+                      </div>
+                    </div>
+
+                    <p
+                      className={`mt-4 inline-flex items-center gap-1.5 self-start rounded-full px-2.5 py-1 text-xs font-bold ${
+                        org.verified ? 'bg-pine-soft text-pine' : 'bg-amber-soft text-amber-deep'
+                      }`}
+                    >
+                      {org.verified ? (
+                        <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      {org.verified ? 'Verified' : 'Not verified yet'}
+                    </p>
+
+                    <div className="mt-auto pt-4">
+                      <Button
+                        className="w-full"
+                        variant={org.verified ? 'secondary' : 'primary'}
+                        busy={pendingId === org.orgId && verify.isPending}
+                        busyLabel="Saving…"
+                        onClick={() => {
+                          setPendingId(org.orgId);
+                          verify.mutate({ orgId: org.orgId, verified: !org.verified });
+                        }}
+                      >
+                        <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                        {org.verified ? 'Remove verification' : 'Verify'}
+                      </Button>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       {verify.isError ? <ErrorText error={verify.error} /> : null}
     </div>

@@ -7,7 +7,16 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PartyPopper, MapPin, RefreshCw } from 'lucide-react';
+import {
+  CheckCircle2,
+  Flame,
+  MapPin,
+  Navigation,
+  Package,
+  PartyPopper,
+  RefreshCw,
+  Users,
+} from 'lucide-react';
 import type { Task } from '../api/types.js';
 import { ApiError } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -19,7 +28,7 @@ import { EmptyState } from '../components/EmptyState.jsx';
 import { ErrorText } from '../components/ErrorText.jsx';
 import { SkeletonList } from '../components/Skeleton.jsx';
 import { Button } from '../components/Button.jsx';
-import { PageHeader } from '../components/PageHeader.jsx';
+import { HeroHeader, HeroStat, HeroStats } from '../components/HeroHeader.jsx';
 import { Reveal } from '../components/ui/Reveal.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 import { countOf } from '../lib/text.js';
@@ -197,13 +206,79 @@ export default function TaskBoardPage() {
     );
   };
 
+  /*
+   * The board, in lanes. What this volunteer just did comes first (the answer
+   * to their last click), then the critical bundles, then everything else in
+   * the server's score order. Grouping never re-sorts within a lane.
+   */
+  const justNow = visible.filter((v) => v.outcome);
+  const critical = visible.filter((v) => !v.outcome && v.task.urgency === 'CRITICAL');
+  const others = visible.filter((v) => !v.outcome && v.task.urgency !== 'CRITICAL');
+
+  /* Live figures for the header, all from the board the server sent. */
+  const live = data?.tasks ?? [];
+  const peopleWaiting = [
+    ...new Map(live.map((task) => [task.requestId, task.peopleCount])).values(),
+  ].reduce((sum, n) => sum + n, 0);
+  const distances = live
+    .map((task) => task.distanceKm)
+    .filter((km): km is number => km !== undefined);
+  const nearest = distances.length > 0 ? Math.min(...distances) : null;
+
+  const lane = (
+    items: typeof visible,
+    offset: number,
+    heading: { id: string; title: string; hint?: string; icon: typeof Flame; tone: string },
+  ) =>
+    items.length === 0 ? null : (
+      <section aria-labelledby={heading.id} className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2
+              id={heading.id}
+              className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-ink"
+            >
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full ${heading.tone}`}
+              >
+                <heading.icon className="h-4 w-4" aria-hidden="true" />
+              </span>
+              {heading.title}
+              <span className="rounded-full bg-surface-sunk px-2 py-0.5 text-xs font-bold tabular-nums text-ink-soft ring-1 ring-inset ring-line">
+                {items.length}
+              </span>
+            </h2>
+            {heading.hint ? <p className="mt-1 text-sm text-ink-soft">{heading.hint}</p> : null}
+          </div>
+        </div>
+        <ul className="grid gap-5 md:grid-cols-2 2xl:grid-cols-3">
+          {items.map(({ task, outcome }, index) => (
+            <Reveal as="li" key={keyOf(task)} index={offset + index} className="min-w-0">
+              <TaskCard
+                task={task}
+                onClaim={onClaim}
+                generateClaimId={() =>
+                  claimIdFor(claimScope(session?.userId ?? 'anon', task.requestId, task.centreId))
+                }
+                onClaimNextBest={onClaimNextBest}
+                orgs={orgs}
+                {...(outcome ? { settled: outcome } : {})}
+              />
+            </Reveal>
+          ))}
+        </ul>
+      </section>
+    );
+
   return (
-    <div className="space-y-6">
-      <PageHeader
+    <div className="space-y-8">
+      <HeroHeader
+        eyebrow={t('board.eyebrow')}
         title={t('board.title')}
         lead={t('board.subtitle')}
-        action={
-          <div className="flex items-center gap-2">
+        objectPosition="80% 62%"
+        actions={
+          <>
             <Button
               variant="secondary"
               onClick={useMyLocation}
@@ -224,20 +299,46 @@ export default function TaskBoardPage() {
                 aria-hidden="true"
               />
             </Button>
-          </div>
+          </>
         }
-      />
+      >
+        {data ? (
+          <HeroStats>
+            <HeroStat icon={Package} label={t('board.stats.open')} value={live.length} />
+            <HeroStat
+              icon={Flame}
+              label={t('board.stats.critical')}
+              value={live.filter((task) => task.urgency === 'CRITICAL').length}
+              tone="text-amber"
+            />
+            <HeroStat icon={Users} label={t('board.stats.people')} value={peopleWaiting} />
+            <HeroStat
+              icon={Navigation}
+              label={t('board.stats.nearest')}
+              value={nearest === null ? '—' : t('board.stats.km', { km: nearest.toFixed(1) })}
+            />
+          </HeroStats>
+        ) : null}
+      </HeroHeader>
 
-      {locationNote ? (
-        <p className="inline-flex items-center gap-2 rounded-full bg-accent-blue/8 px-3 py-1.5 text-xs font-semibold text-accent-blue">
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-          {locationNote}
-        </p>
-      ) : null}
-      {!location ? (
-        <p className="rounded-control border border-line bg-surface px-4 py-3 text-xs leading-relaxed text-ink-soft">
-          {t('board.noLocation')}
-        </p>
+      {locationNote || !location ? (
+        <div className="flex flex-wrap items-center gap-3">
+          {locationNote ? (
+            <p className="inline-flex items-center gap-2 rounded-full bg-accent-blue/10 px-3 py-1.5 text-xs font-semibold text-accent-blue">
+              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+              {locationNote}
+            </p>
+          ) : null}
+          {!location ? (
+            <p className="flex items-start gap-2 rounded-control border border-line bg-surface px-4 py-3 text-xs leading-relaxed text-ink-soft">
+              <Navigation
+                className="mt-px h-3.5 w-3.5 shrink-0 text-accent-blue"
+                aria-hidden="true"
+              />
+              {t('board.noLocation')}
+            </p>
+          ) : null}
+        </div>
       ) : null}
 
       {isPending ? (
@@ -245,26 +346,32 @@ export default function TaskBoardPage() {
       ) : isError ? (
         <ErrorText error={error} onRetry={() => void refetch()} />
       ) : visible.length === 0 ? (
-        <EmptyState icon={PartyPopper} title={t('board.emptyTitle')}>
+        <EmptyState icon={PartyPopper} title={t('board.emptyTitle')} art="sled">
           {t('board.emptyBody')}
         </EmptyState>
       ) : (
-        <ul className="grid gap-5 md:grid-cols-2">
-          {visible.map(({ task, outcome }, index) => (
-            <Reveal as="li" key={keyOf(task)} index={index} className="min-w-0">
-              <TaskCard
-                task={task}
-                onClaim={onClaim}
-                generateClaimId={() =>
-                  claimIdFor(claimScope(session?.userId ?? 'anon', task.requestId, task.centreId))
-                }
-                onClaimNextBest={onClaimNextBest}
-                orgs={orgs}
-                {...(outcome ? { settled: outcome } : {})}
-              />
-            </Reveal>
-          ))}
-        </ul>
+        <div className="space-y-10">
+          {lane(justNow, 0, {
+            id: 'lane-now',
+            title: t('board.laneNow'),
+            icon: CheckCircle2,
+            tone: 'bg-pine-soft text-pine',
+          })}
+          {lane(critical, justNow.length, {
+            id: 'lane-critical',
+            title: t('board.laneCritical'),
+            hint: t('board.laneCriticalHint'),
+            icon: Flame,
+            tone: 'bg-urgency-critical/10 text-urgency-critical',
+          })}
+          {lane(others, justNow.length + critical.length, {
+            id: 'lane-more',
+            title:
+              critical.length > 0 || justNow.length > 0 ? t('board.laneMore') : t('board.laneAll'),
+            icon: Package,
+            tone: 'bg-ice text-accent-blue',
+          })}
+        </div>
       )}
     </div>
   );

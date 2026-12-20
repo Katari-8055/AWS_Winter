@@ -21,7 +21,7 @@ import type { Claim, Org } from '../api/types.js';
  * breaks under a bundler. Inline SVG pins avoid the broken-image icon and let
  * centres and shelters be told apart by shape as well as colour.
  */
-function pin(fill: string, glyph: string, pulse = false): L.DivIcon {
+function pin(fill: string, glyph: string, pulse = false, ink = '#0B1F33'): L.DivIcon {
   // The ring is a sibling behind the disc, so the glyph itself never moves.
   const ring = pulse
     ? `<span class="wr-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;background:${fill}"></span>`
@@ -29,14 +29,15 @@ function pin(fill: string, glyph: string, pulse = false): L.DivIcon {
 
   return L.divIcon({
     className: '',
-    html: `<span style="position:relative;display:block;width:26px;height:26px">${ring}<span style="position:relative;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:#fff;font:700 11px/1 'Plus Jakarta Sans Variable',Inter,sans-serif;box-shadow:0 1px 4px rgba(11,31,51,.45);border:2px solid #fff">${glyph}</span></span>`,
+    html: `<span style="position:relative;display:block;width:26px;height:26px">${ring}<span style="position:relative;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:9999px;background:${fill};color:${ink};font:700 11px/1 'Plus Jakarta Sans Variable',Inter,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.55);border:2px solid #0B1F33">${glyph}</span></span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
     popupAnchor: [0, -13],
   });
 }
 
-const CENTRE_PIN = pin('#0B1F33', 'C');
+/* Midnight map: a centre is a snow-white disc, a shelter an amber one, both with navy glyphs. */
+const CENTRE_PIN = pin('#EAF2F8', 'C');
 /* Shelters pulse: they are where the need is, and the eye should land there. */
 const SHELTER_PIN = pin('#F5A524', 'S', true);
 

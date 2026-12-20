@@ -48,18 +48,22 @@ export function ConfirmDialog({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 p-4">
+    <div className="wr-fade-in fixed inset-0 z-40 flex items-end justify-center bg-navy/50 p-3 backdrop-blur-[2px] sm:items-center sm:p-4">
       <div
         ref={panel}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="w-full max-w-md rounded-card border border-line bg-surface p-6 shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
+        className="wr-sheet relative w-full max-w-md overflow-hidden rounded-card border border-line bg-surface p-6 pt-7 shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
       >
-        <h2 className="text-lg font-semibold text-navy">{title}</h2>
-        <div className="mt-2 text-sm text-navy/70">{children}</div>
-        <div className="mt-6 flex justify-end gap-3">
+        <span
+          aria-hidden="true"
+          className={`absolute inset-x-0 top-0 h-1 ${tone === 'danger' ? 'bg-accent-red' : 'bg-amber'}`}
+        />
+        <h2 className="wr-display text-xl text-ink">{title}</h2>
+        <div className="mt-2 text-sm leading-relaxed text-ink-soft">{children}</div>
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
           <Button variant="secondary" onClick={onCancel} disabled={busy}>
             {t('common.keepIt')}
           </Button>

@@ -6,3 +6,6 @@ test-results/
 playwright-report/
 backend/uploads/
 backend/uploads-e2e/
+
+# Font faces mirror @fontsource byte for byte; src/test/fonts.test.ts compares them.
+frontend/src/display-font.css

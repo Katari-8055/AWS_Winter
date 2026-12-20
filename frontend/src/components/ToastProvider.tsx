@@ -41,10 +41,19 @@ const TOAST_MS = 7_000;
  */
 const MAX_VISIBLE = 3;
 
-const TONE: Record<ToastTone, { icon: typeof Info; className: string }> = {
-  info: { icon: Info, className: 'border-line bg-surface text-ink' },
-  success: { icon: CheckCircle2, className: 'border-accent-green/35 bg-surface text-ink' },
-  warning: { icon: AlertTriangle, className: 'border-accent-orange/40 bg-surface text-ink' },
+/* The icon carries the tone (with its shape, never colour alone). */
+const TONE: Record<ToastTone, { icon: typeof Info; className: string; iconClass: string }> = {
+  info: { icon: Info, className: 'border-line bg-surface text-ink', iconClass: 'text-accent-blue' },
+  success: {
+    icon: CheckCircle2,
+    className: 'border-accent-green/35 bg-surface text-ink',
+    iconClass: 'text-accent-green',
+  },
+  warning: {
+    icon: AlertTriangle,
+    className: 'border-accent-orange/40 bg-surface text-ink',
+    iconClass: 'text-accent-orange',
+  },
 };
 
 interface ToastState {
@@ -111,24 +120,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         aria-label={t('toast.region')}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex max-h-[100dvh] flex-col items-center gap-2 overflow-hidden p-4 sm:items-end"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex max-h-[100dvh] flex-col items-center gap-2 overflow-hidden p-4 pb-24 sm:items-end lg:pb-4"
       >
         {toasts.map((toast) => {
-          const { icon: Icon, className } = TONE[toast.tone];
+          const { icon: Icon, className, iconClass } = TONE[toast.tone];
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border p-3.5 shadow-lift ${className}`}
+              className={`wr-toast pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-card border p-3.5 shadow-lift ${className}`}
             >
-              <Icon className="mt-0.5 h-5 w-5 shrink-0 text-amber" aria-hidden="true" />
-              <p className="min-w-0 flex-1 text-sm">{toast.message}</p>
+              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconClass}`} aria-hidden="true" />
+              <p className="min-w-0 flex-1 text-sm leading-relaxed">{toast.message}</p>
               <button
                 type="button"
                 onClick={() => {
                   dismiss(toast.id);
                 }}
                 aria-label={t('toast.dismiss')}
-                className="rounded p-1 text-navy/40 transition hover:bg-navy/5 hover:text-navy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+                className="-my-2.5 -mr-2.5 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-soft transition hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-blue"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

@@ -33,8 +33,8 @@ export class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="mx-auto max-w-lg px-6 py-16 text-center">
         <AlertOctagon className="mx-auto h-12 w-12 text-urgency-critical" aria-hidden="true" />
-        <h1 className="mt-4 text-xl font-semibold text-navy">This screen stopped working</h1>
-        <p className="mt-2 text-sm text-navy/70">
+        <h1 className="mt-4 text-xl font-semibold text-ink">This screen stopped working</h1>
+        <p className="mt-2 text-sm text-ink-soft">
           Nothing was lost: every claim and delivery lives on the server, not in this page.
         </p>
         <p className="mt-4 rounded-control border border-line bg-surface p-3 text-left font-mono text-xs text-ink-soft">

@@ -15,6 +15,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   CalendarDays,
+  AlertTriangle,
   CircleCheck,
   CircleDot,
   CircleX,
@@ -23,7 +24,6 @@ import {
   Home,
   Hourglass,
   Inbox,
-  Package,
   Plus,
   Truck,
   Users,
@@ -39,8 +39,8 @@ import { PageHeader } from '../components/PageHeader.jsx';
 import { SkeletonList } from '../components/Skeleton.jsx';
 import { URGENCY_STYLE, UrgencyChip } from '../components/UrgencyChip.jsx';
 import { DataBlock } from '../components/ui/DataBlock.jsx';
-import { IconBadge } from '../components/ui/IconBadge.jsx';
 import { MetaChip } from '../components/ui/MetaChip.jsx';
+import { ProgressRing } from '../components/ui/Viz.jsx';
 import { Reveal } from '../components/ui/Reveal.jsx';
 import { TONES, type Tone } from '../components/ui/tokens.js';
 import { useCatalogNames } from '../hooks/useCatalogNames.js';
@@ -60,12 +60,24 @@ import {
  * Derived status to a tone, an icon and a card edge. Completed reads as done,
  * cancelled as retired. The icon is there so status never rests on colour alone.
  */
-const STATUS_STYLE: Record<RequestStatus, { tone: Tone; icon: LucideIcon; edge: string }> = {
-  Open: { tone: 'blue', icon: CircleDot, edge: 'border-l-accent-blue' },
-  'Partially covered': { tone: 'amber', icon: Hourglass, edge: 'border-l-amber' },
-  Covered: { tone: 'purple', icon: Truck, edge: 'border-l-accent-purple' },
-  Completed: { tone: 'green', icon: CircleCheck, edge: 'border-l-accent-green' },
-  Cancelled: { tone: 'navy', icon: CircleX, edge: 'border-l-ink/25' },
+const STATUS_STYLE: Record<
+  RequestStatus,
+  { tone: Tone; icon: LucideIcon; band: string; ring: 'amber' | 'pine' | 'blue' | 'red' }
+> = {
+  Open: { tone: 'blue', icon: CircleDot, band: 'bg-accent-blue', ring: 'blue' },
+  'Partially covered': { tone: 'amber', icon: Hourglass, band: 'bg-amber', ring: 'amber' },
+  Covered: { tone: 'purple', icon: Truck, band: 'bg-winter', ring: 'blue' },
+  Completed: { tone: 'green', icon: CircleCheck, band: 'bg-pine', ring: 'pine' },
+  Cancelled: { tone: 'navy', icon: CircleX, band: 'bg-line-strong', ring: 'blue' },
+};
+
+/** The priority filter chips, coloured by the urgency they stand for. */
+const CHIP_ACTIVE: Record<string, string> = {
+  ALL: 'border-amber/50 bg-amber/15 text-amber',
+  CRITICAL: 'border-urgency-critical bg-urgency-critical text-navy',
+  HIGH: 'border-urgency-high bg-urgency-high text-navy',
+  NORMAL: 'border-urgency-normal bg-urgency-normal text-navy',
+  LOW: 'border-urgency-low bg-urgency-low text-navy',
 };
 
 /** Finished requests: nothing left to act on, so the card steps back. */
@@ -75,8 +87,8 @@ function shortDate(iso: string, language: string): string {
   return new Date(iso).toLocaleDateString(language, { day: 'numeric', month: 'short' });
 }
 
-/** A tab or filter chip: a real toggle button, with its count beside the label. */
-function Pill({
+/** One side of the Active / History switch: a toggle button on a navy track. */
+function Segment({
   active,
   onClick,
   icon,
@@ -84,6 +96,46 @@ function Pill({
   count,
 }: {
   active: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  label: string;
+  count: number | undefined;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={[
+        'inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[8px] px-4 text-sm font-semibold transition duration-200 sm:flex-none',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber',
+        active
+          ? 'bg-amber text-navy shadow-card'
+          : 'text-white/75 hover:bg-white/10 hover:text-white',
+      ].join(' ')}
+    >
+      {icon}
+      {label}
+      <span
+        className={`rounded-full px-1.5 text-xs tabular-nums ${active ? 'bg-navy/15 text-navy' : 'bg-white/15'}`}
+      >
+        {count ?? '…'}
+      </span>
+    </button>
+  );
+}
+
+/** A priority filter chip: a real toggle, its count beside the label. */
+function Pill({
+  active,
+  tone,
+  onClick,
+  icon,
+  label,
+  count,
+}: {
+  active: boolean;
+  tone: string;
   onClick: () => void;
   icon?: ReactNode;
   label: string;
@@ -95,17 +147,17 @@ function Pill({
       aria-pressed={active}
       onClick={onClick}
       className={[
-        'inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 text-sm font-semibold transition',
+        'inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold transition duration-200',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue',
         active
-          ? 'border-ink bg-ink text-white'
-          : 'border-line bg-surface text-ink hover:border-accent-blue/40',
+          ? CHIP_ACTIVE[tone]
+          : 'border-line-strong/70 bg-surface text-ink hover:border-ink/30 hover:bg-frost',
       ].join(' ')}
     >
       {icon}
       {label}
       <span
-        className={`rounded-full px-1.5 text-xs tabular-nums ${active ? 'bg-white/20' : 'bg-app-from'}`}
+        className={`rounded-full px-1.5 text-xs tabular-nums ${active ? 'bg-white/20' : 'bg-surface-sunk'}`}
       >
         {count ?? '…'}
       </span>
@@ -196,23 +248,48 @@ export default function ShelterRequestsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        eyebrow={canRaise ? t('requests.eyebrow') : t('requests.eyebrowAll')}
         title={canRaise ? t('requests.title') : t('requests.allTitle')}
         lead={canRaise ? t('requests.listSubtitle') : t('requests.allSubtitle')}
         action={
           canRaise ? (
-            <Link to="/shelter/new">
-              <Button>
+            <Link to="/shelter/new" className="inline-flex">
+              <Button size="lg">
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 {t('nav.askForItems')}
               </Button>
             </Link>
           ) : undefined
         }
-      />
+      >
+        {loaded ? (
+          <dl className="flex flex-wrap gap-x-10 gap-y-3">
+            <div>
+              <dt className="wr-eyebrow text-ink-faint">{t('requests.tabActive')}</dt>
+              <dd className="wr-figure mt-1 text-3xl text-ink">{counts.ALL}</dd>
+            </div>
+            <div>
+              <dt className="wr-eyebrow inline-flex items-center gap-1 text-urgency-critical">
+                <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                {t('urgency.CRITICAL')}
+              </dt>
+              <dd className="wr-figure mt-1 text-3xl text-urgency-critical">{counts.CRITICAL}</dd>
+            </div>
+            <div>
+              <dt className="wr-eyebrow text-ink-faint">{t('requests.tabHistory')}</dt>
+              <dd className="wr-figure mt-1 text-3xl text-ink-soft">{history.length}</dd>
+            </div>
+          </dl>
+        ) : null}
+      </PageHeader>
 
-      <div className="space-y-3">
-        <div role="group" aria-label={t('requests.viewsLabel')} className="flex flex-wrap gap-2">
-          <Pill
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div
+          role="group"
+          aria-label={t('requests.viewsLabel')}
+          className="flex w-full gap-1 rounded-control bg-navy p-1 sm:w-auto sm:self-start"
+        >
+          <Segment
             active={view === 'active'}
             onClick={() => {
               choose({ view: 'active' });
@@ -221,7 +298,7 @@ export default function ShelterRequestsPage() {
             label={t('requests.tabActive')}
             count={loaded ? counts.ALL : undefined}
           />
-          <Pill
+          <Segment
             active={view === 'history'}
             onClick={() => {
               choose({ view: 'history' });
@@ -236,10 +313,11 @@ export default function ShelterRequestsPage() {
           <div
             role="group"
             aria-label={t('requests.priorityLabel')}
-            className="flex flex-wrap gap-2 border-t border-line pt-3"
+            className="wr-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
           >
             <Pill
               active={urgency === 'ALL'}
+              tone="ALL"
               onClick={() => {
                 choose({ priority: 'ALL' });
               }}
@@ -252,10 +330,11 @@ export default function ShelterRequestsPage() {
                 <Pill
                   key={u}
                   active={urgency === u}
+                  tone={u}
                   onClick={() => {
                     choose({ priority: u });
                   }}
-                  icon={<Icon className="h-4 w-4" aria-hidden="true" />}
+                  icon={<Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
                   label={t(`urgency.${u}`)}
                   count={loaded ? counts[u] : undefined}
                 />
@@ -263,9 +342,7 @@ export default function ShelterRequestsPage() {
             })}
           </div>
         ) : (
-          <p className="border-t border-line pt-3 text-sm text-ink-soft">
-            {t('requests.historyNote')}
-          </p>
+          <p className="text-sm text-ink-soft">{t('requests.historyNote')}</p>
         )}
       </div>
 
@@ -275,57 +352,63 @@ export default function ShelterRequestsPage() {
         isEmpty={shown.length === 0}
         empty={emptyFor()}
       >
-        <ul className="grid gap-5 xl:grid-cols-2">
+        <ul className="grid gap-5 lg:grid-cols-2">
           {shown.map((request, index) => {
             const status = STATUS_STYLE[request.status];
             const StatusIcon = status.icon;
             const finished = isFinished(request.status);
+            const received = Math.min(request.confirmedQty, request.qtyNeeded);
             return (
               <Reveal as="li" key={request.reqId} index={index} className="min-w-0">
                 <Link
                   to={`/shelter/requests/${encodeURIComponent(request.reqId)}`}
-                  className={`group flex h-full flex-col overflow-hidden rounded-card border border-l-4 border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-accent-blue/30 hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue motion-reduce:hover:translate-y-0 ${status.edge}`}
+                  className={`group relative flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue motion-reduce:hover:translate-y-0 ${
+                    finished ? 'bg-frost' : ''
+                  }`}
                 >
-                  <div className="flex items-start justify-between gap-3 px-5 pt-5">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <IconBadge
-                        icon={Package}
-                        tone={finished ? 'navy' : 'blue'}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <h2 className="truncate text-lg font-bold leading-snug text-ink">
-                          {request.qtyNeeded} × {catalog.name(request.itemId)}
-                        </h2>
+                  {/* Status band: the state of the request, before anything else. */}
+                  <span aria-hidden="true" className={`h-1 w-full ${status.band}`} />
+
+                  <div className="flex items-start gap-4 px-5 pt-5">
+                    <ProgressRing
+                      value={received}
+                      max={request.qtyNeeded}
+                      size={76}
+                      stroke={7}
+                      tone={status.ring}
+                      label={t('requests.receivedAria', {
+                        received,
+                        needed: request.qtyNeeded,
+                      })}
+                    >
+                      <span className="wr-figure text-lg leading-none text-ink">{received}</span>
+                      <span className="text-[10px] font-semibold text-ink-faint">
+                        / {request.qtyNeeded}
+                      </span>
+                    </ProgressRing>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${TONES[status.tone].soft}`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${TONES[status.tone].soft}`}
                         >
                           <StatusIcon className="h-3.5 w-3.5" aria-hidden="true" />
                           {t(`status.${request.status}`)}
                         </span>
+                        <UrgencyChip
+                          urgency={request.urgency}
+                          className={`shrink-0 ${finished ? 'opacity-60 saturate-50' : ''}`}
+                        />
                       </div>
-                    </div>
-                    <UrgencyChip
-                      urgency={request.urgency}
-                      className={`shrink-0 ${finished ? 'opacity-60 saturate-50' : ''}`}
-                    />
-                  </div>
-
-                  <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-5">
-                    <div className="rounded-xl bg-surface-sunk px-4 py-3">
-                      <CoverageBar request={request} />
-                    </div>
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {canRaise ? null : (
-                          <MetaChip icon={Home}>
-                            {orgs.nameOf(request.shelterId, request.shelterId)}
-                          </MetaChip>
-                        )}
-                        <MetaChip icon={Users}>
+                      <h2 className="wr-display mt-2 text-xl leading-snug text-ink sm:text-2xl">
+                        {request.qtyNeeded} × {catalog.name(request.itemId)}
+                      </h2>
+                      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-soft">
+                        <span className="inline-flex items-center gap-1">
+                          <Users className="h-3.5 w-3.5" aria-hidden="true" />
                           {t('requests.forPeopleShort', { count: request.peopleCount })}
-                        </MetaChip>
-                        <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                        </span>
+                        <span className="inline-flex items-center gap-1">
                           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                           {t('requests.raised', {
                             when: shortDate(request.createdAt, i18n.language),
@@ -339,7 +422,20 @@ export default function ShelterRequestsPage() {
                             </>
                           ) : null}
                         </span>
-                      </div>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-5">
+                    <CoverageBar request={request} />
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3.5">
+                      {canRaise ? (
+                        <span />
+                      ) : (
+                        <MetaChip icon={Home}>
+                          {orgs.nameOf(request.shelterId, request.shelterId)}
+                        </MetaChip>
+                      )}
                       <span className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-accent-blue">
                         {t('requests.viewDetails')}
                         <ArrowRight

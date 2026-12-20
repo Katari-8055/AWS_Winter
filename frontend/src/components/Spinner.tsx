@@ -15,7 +15,7 @@ export function Spinner({ label, className = '' }: { label: string; className?: 
 
 export function FullPageSpinner({ label }: { label: string }) {
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-navy/70">
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-ink-soft">
       <Loader2 className="h-8 w-8 animate-spin text-amber" aria-hidden="true" />
       <p className="text-sm" role="status">
         {label}…

@@ -24,7 +24,7 @@ export function Field({
 
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-semibold text-ink">
+      <label htmlFor={id} className="block text-[13px] font-semibold text-ink">
         {label}
       </label>
       {hint ? (
@@ -34,7 +34,7 @@ export function Field({
       ) : null}
       <div className="mt-1.5">{children({ id, describedBy })}</div>
       {error ? (
-        <p id={errorId} role="alert" className="mt-1 text-sm font-semibold text-accent-red">
+        <p id={errorId} role="alert" className="mt-1.5 text-sm font-semibold text-accent-red">
           {error}
         </p>
       ) : null}
@@ -44,4 +44,4 @@ export function Field({
 
 /** 44px minimum, so a thumb can hit it (AGENTS.md UX rules). */
 export const inputClass =
-  'min-h-[44px] w-full rounded-control border border-line bg-surface px-3 py-2.5 text-ink shadow-sm transition focus:border-accent-blue/50 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue';
+  'min-h-[48px] w-full rounded-control border border-line-strong bg-surface-sunk px-3.5 py-2.5 text-[15px] text-ink shadow-[inset_0_1px_2px_rgb(11_31_51/0.04)] transition placeholder:text-ink-faint hover:border-line-strong focus:border-accent-blue focus:outline-none focus:ring-4 focus:ring-accent-blue/25 aria-[invalid=true]:border-accent-red aria-[invalid=true]:ring-accent-red/10';

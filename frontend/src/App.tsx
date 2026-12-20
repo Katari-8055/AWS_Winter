@@ -1,5 +1,5 @@
 import { Snowflake } from 'lucide-react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell.jsx';
 import { HOME_FOR, RequireAuth, RequireRole } from './auth/guards.jsx';
 import { useAuth } from './auth/AuthContext.jsx';
@@ -160,13 +160,23 @@ export default function App() {
         path="*"
         element={
           <div className="mx-auto max-w-md px-6 py-20 text-center">
-            <Snowflake className="mx-auto h-10 w-10 text-accent-blue/50" aria-hidden="true" />
-            <h1 className="mt-4 text-xl font-extrabold tracking-tight text-ink">
-              That page does not exist
-            </h1>
+            <p className="wr-figure text-7xl text-ink/15" aria-hidden="true">
+              404
+            </p>
+            <Snowflake
+              className="wr-spin-slow mx-auto -mt-4 h-10 w-10 text-accent-blue/60"
+              aria-hidden="true"
+            />
+            <h1 className="wr-display mt-4 text-2xl text-ink">That page does not exist</h1>
             <p className="mt-2 text-sm leading-relaxed text-ink-soft">
               Check the address, or go back a step.
             </p>
+            <Link
+              to="/"
+              className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-control bg-amber px-5 text-sm font-bold text-navy shadow-card transition hover:bg-amber/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
+            >
+              Back to the start
+            </Link>
           </div>
         }
       />

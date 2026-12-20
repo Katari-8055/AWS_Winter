@@ -38,12 +38,12 @@ export function useUrgencyLabel(): (urgency: Urgency) => string {
   return (urgency: Urgency) => t(`urgency.${urgency}`);
 }
 
-/** On a dark photo header the tint has nothing to sit on, so it goes solid. */
+/** On a photo header the faint tint would vanish, so the chip sits on a solid navy disc. */
 const ON_DARK: Record<Urgency, string> = {
-  CRITICAL: 'bg-white text-urgency-critical ring-white/40',
-  HIGH: 'bg-white text-urgency-high ring-white/40',
-  NORMAL: 'bg-white text-urgency-normal ring-white/40',
-  LOW: 'bg-white text-ink-soft ring-white/40',
+  CRITICAL: 'bg-navy/85 text-urgency-critical ring-urgency-critical/55',
+  HIGH: 'bg-navy/85 text-urgency-high ring-urgency-high/55',
+  NORMAL: 'bg-navy/85 text-urgency-normal ring-urgency-normal/55',
+  LOW: 'bg-navy/85 text-urgency-low ring-white/30',
 };
 
 export function UrgencyChip({

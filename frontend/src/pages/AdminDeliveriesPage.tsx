@@ -7,10 +7,11 @@
  * search box only narrow rows already on screen; neither calls the API.
  */
 
-import { Fragment, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowRight,
+  User,
   CircleCheck,
   CircleSlash,
   Clock,
@@ -28,7 +29,7 @@ import { PageHeader } from '../components/PageHeader.jsx';
 import { ProofPhoto } from '../components/ProofPhoto.jsx';
 import { SkeletonRows } from '../components/Skeleton.jsx';
 import { UrgencyChip } from '../components/UrgencyChip.jsx';
-import { Card } from '../components/ui/Card.jsx';
+import { Reveal } from '../components/ui/Reveal.jsx';
 import { DataBlock } from '../components/ui/DataBlock.jsx';
 import { TONES, type Tone } from '../components/ui/tokens.js';
 import { matches, useSearchable } from '../components/SearchProvider.jsx';
@@ -47,6 +48,17 @@ const IN_FILTER: Record<Exclude<Filter, 'all'>, readonly ClaimStatus[]> = {
 function inFilter(filter: Filter, status: ClaimStatus): boolean {
   return filter === 'all' || IN_FILTER[filter].includes(status);
 }
+
+/** How far along the five steps a claim got; closed claims stop where they were. */
+const STEP_OF: Record<ClaimStatus, number> = {
+  CLAIMED: 1,
+  PICKED_UP: 2,
+  IN_TRANSIT: 3,
+  DELIVERED: 4,
+  CONFIRMED: 5,
+  EXPIRED: 0,
+  TRIMMED: 0,
+};
 
 /** Icon AND label on every status, never colour alone (AGENTS.md UX rules). */
 const STATUS_LOOK: Record<ClaimStatus, { icon: LucideIcon; tone: Tone }> = {
@@ -136,12 +148,16 @@ export default function AdminDeliveriesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('adminDeliveries.title')} lead={t('adminDeliveries.lead')} />
+      <PageHeader
+        eyebrow={t('adminDeliveries.eyebrow')}
+        title={t('adminDeliveries.title')}
+        lead={t('adminDeliveries.lead')}
+      />
 
       <div
         role="group"
         aria-label={t('adminDeliveries.filterLabel')}
-        className="flex flex-wrap gap-2"
+        className="wr-no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0"
       >
         {FILTERS.map((f) => {
           const active = f === filter;
@@ -154,16 +170,16 @@ export default function AdminDeliveriesPage() {
                 setFilter(f);
               }}
               className={[
-                'inline-flex min-h-[40px] items-center gap-2 rounded-full border px-4 text-sm font-semibold transition',
+                'inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-full border px-4 text-sm font-semibold transition duration-200',
                 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue',
                 active
-                  ? 'border-ink bg-ink text-white'
-                  : 'border-line bg-surface text-ink hover:border-accent-blue/40',
+                  ? 'border-amber/50 bg-amber/15 text-amber'
+                  : 'border-line-strong/70 bg-surface text-ink hover:border-ink/30 hover:bg-frost',
               ].join(' ')}
             >
               {t(`adminDeliveries.filter.${f}`)}
               <span
-                className={`rounded-full px-1.5 text-xs tabular-nums ${active ? 'bg-white/20' : 'bg-app-from'}`}
+                className={`rounded-full px-1.5 text-xs tabular-nums ${active ? 'bg-white/20' : 'bg-surface-sunk'}`}
               >
                 {query.data ? counts[f] : '…'}
               </span>
@@ -178,7 +194,7 @@ export default function AdminDeliveriesPage() {
         isEmpty={rows.length === 0}
         empty={
           total === 0 ? (
-            <EmptyState icon={Truck} title={t('adminDeliveries.emptyTitle')}>
+            <EmptyState art="sled" icon={Truck} title={t('adminDeliveries.emptyTitle')}>
               {t('adminDeliveries.emptyBody')}
             </EmptyState>
           ) : term ? (
@@ -192,112 +208,135 @@ export default function AdminDeliveriesPage() {
           )
         }
       >
-        <Card flush>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] text-left text-sm">
-              <caption className="sr-only">{t('adminDeliveries.title')}</caption>
-              <thead className="bg-app-from/60 text-xs uppercase tracking-wide text-ink-soft">
-                <tr>
-                  {(
-                    [
-                      'colItem',
-                      'colRoute',
-                      'colVolunteer',
-                      'colStatus',
-                      'colClaimed',
-                      'colDelivered',
-                      'colConfirmed',
-                      'colProof',
-                    ] as const
-                  ).map((col) => (
-                    <th key={col} scope="col" className="px-4 py-3 font-semibold">
-                      {t(`adminDeliveries.${col}`)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line/70">
-                {rows.map((d) => {
-                  const showing = openProof === d.claimId;
-                  return (
-                    <Fragment key={d.claimId}>
-                      <tr className="align-top">
-                        <td className="px-4 py-3">
-                          <p className="font-bold text-ink">
-                            {d.status === 'TRIMMED'
-                              ? catalog.name(d.itemId)
-                              : `${d.qty} × ${catalog.name(d.itemId)}`}
-                          </p>
-                          {d.status === 'TRIMMED' ? (
-                            <p className="text-xs text-ink-soft">
-                              {t('adminDeliveries.returned', { count: d.qty })}
-                            </p>
-                          ) : null}
-                          <UrgencyChip urgency={d.urgency} className="mt-1" />
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="text-ink">{d.centreName}</p>
-                          <p className="mt-0.5 flex items-center gap-1 font-semibold text-ink">
-                            <ArrowRight
-                              className="h-3.5 w-3.5 shrink-0 text-accent-blue"
-                              aria-hidden="true"
-                            />
-                            {d.shelterName}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-ink">{d.volunteerName}</td>
-                        <td className="px-4 py-3">
-                          <StatusChip status={d.status} />
-                        </td>
-                        <td className="px-4 py-3 text-ink">
-                          <When iso={d.claimedAt} />
-                        </td>
-                        <td className="px-4 py-3 text-ink">
-                          {d.deliveredAt ? (
-                            <When iso={d.deliveredAt} />
-                          ) : (
-                            <span className="text-ink-soft/70">{t('adminDeliveries.notYet')}</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-ink">
-                          <ConfirmedCell row={d} />
-                        </td>
-                        <td className="px-4 py-3">
-                          {d.hasProof ? (
-                            <button
-                              type="button"
-                              aria-expanded={showing}
-                              onClick={() => {
-                                setOpenProof(showing ? null : d.claimId);
-                              }}
-                              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-control text-sm font-semibold text-accent-blue hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
-                            >
-                              <ImageIcon className="h-4 w-4" aria-hidden="true" />
-                              {showing
-                                ? t('adminDeliveries.hideProof')
-                                : t('adminDeliveries.viewProof')}
-                            </button>
-                          ) : (
-                            <span className="text-ink-soft/70">{t('adminDeliveries.noProof')}</span>
-                          )}
-                        </td>
-                      </tr>
-                      {showing ? (
-                        <tr>
-                          <td colSpan={8} className="bg-surface-sunk px-4 py-4">
-                            <div className="max-w-md">
-                              <ProofPhoto claimId={d.claimId} />
-                            </div>
-                          </td>
-                        </tr>
-                      ) : null}
-                    </Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+        <ul className="space-y-3" aria-label={t('adminDeliveries.title')}>
+          {rows.map((d, index) => {
+            const showing = openProof === d.claimId;
+            const step = STEP_OF[d.status];
+            const closed = step === 0;
+            return (
+              <Reveal
+                as="li"
+                key={d.claimId}
+                index={Math.min(index, 8)}
+                className={`overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-200 hover:shadow-lift ${
+                  closed ? 'bg-frost' : ''
+                }`}
+              >
+                <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.4fr)_minmax(0,1fr)_auto] lg:items-center">
+                  {/* What */}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <StatusChip status={d.status} />
+                      <UrgencyChip urgency={d.urgency} />
+                    </div>
+                    <p className="wr-display mt-2 text-lg leading-snug text-ink">
+                      {d.status === 'TRIMMED'
+                        ? catalog.name(d.itemId)
+                        : `${d.qty} × ${catalog.name(d.itemId)}`}
+                    </p>
+                    {d.status === 'TRIMMED' ? (
+                      <p className="text-xs text-ink-soft">
+                        {t('adminDeliveries.returned', { count: d.qty })}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {/* Route and progress */}
+                  <div className="min-w-0">
+                    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                      <span className="text-ink-soft">{d.centreName}</span>
+                      <ArrowRight
+                        className="h-3.5 w-3.5 shrink-0 text-accent-blue"
+                        aria-hidden="true"
+                      />
+                      <span className="font-semibold text-ink">{d.shelterName}</span>
+                    </p>
+                    <div className="mt-2.5 flex items-center gap-1" aria-hidden="true">
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <span
+                          key={n}
+                          className={`h-1.5 flex-1 rounded-full ${
+                            closed
+                              ? 'bg-line'
+                              : n <= step
+                                ? step === 5
+                                  ? 'bg-pine'
+                                  : 'bg-amber'
+                                : 'bg-line'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                      <User className="h-3.5 w-3.5" aria-hidden="true" />
+                      {d.volunteerName}
+                    </p>
+                  </div>
+
+                  {/* When */}
+                  <dl className="grid grid-cols-3 gap-2 text-xs lg:grid-cols-1 lg:gap-1">
+                    <div className="flex flex-col lg:flex-row lg:gap-2">
+                      <dt className="text-ink-faint lg:w-20">{t('adminDeliveries.colClaimed')}</dt>
+                      <dd className="text-ink">
+                        <When iso={d.claimedAt} />
+                      </dd>
+                    </div>
+                    <div className="flex flex-col lg:flex-row lg:gap-2">
+                      <dt className="text-ink-faint lg:w-20">
+                        {t('adminDeliveries.colDelivered')}
+                      </dt>
+                      <dd className="text-ink">
+                        {d.deliveredAt ? (
+                          <When iso={d.deliveredAt} />
+                        ) : (
+                          <span className="text-ink-soft/70">{t('adminDeliveries.notYet')}</span>
+                        )}
+                      </dd>
+                    </div>
+                    <div className="flex flex-col lg:flex-row lg:gap-2">
+                      <dt className="text-ink-faint lg:w-20">
+                        {t('adminDeliveries.colConfirmed')}
+                      </dt>
+                      <dd className="text-ink">
+                        <ConfirmedCell row={d} />
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* Proof */}
+                  <div className="lg:text-right">
+                    {d.hasProof ? (
+                      <button
+                        type="button"
+                        aria-expanded={showing}
+                        onClick={() => {
+                          setOpenProof(showing ? null : d.claimId);
+                        }}
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control px-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue ${
+                          showing ? 'bg-amber text-navy' : 'bg-ice text-accent-blue hover:bg-ice/70'
+                        }`}
+                      >
+                        <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                        {showing ? t('adminDeliveries.hideProof') : t('adminDeliveries.viewProof')}
+                      </button>
+                    ) : (
+                      <span className="text-xs text-ink-soft/70">
+                        {t('adminDeliveries.noProof')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {showing ? (
+                  <div className="wr-expand border-t border-line bg-surface-sunk p-4 sm:p-5">
+                    <div className="max-w-md">
+                      <ProofPhoto claimId={d.claimId} />
+                    </div>
+                  </div>
+                ) : null}
+              </Reveal>
+            );
+          })}
+        </ul>
       </DataBlock>
     </div>
   );

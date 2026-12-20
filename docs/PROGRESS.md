@@ -2125,3 +2125,267 @@ accounts are unchanged and still sign in with one click.
   clean "before". Its tests all passed (53 backend files, 18 frontend files).
 - A multi-file `vitest run` started from Git Bash (lower-case `c:` path) fails
   with "No test suite found". It works from PowerShell or through `npm run verify`.
+
+## Phase 10.1 - winter UI pass: auth split screen, snowfall fix, motion, empty states. NOT committed
+
+The owner asked for a full winter UI/UX transformation. Phases 7.5-7.5c had already
+built the design system (tokens in `index.css`, `components/ui/*`), the winter
+photographs and the redesign of every screen, so this pass closed the gaps against
+the new brief rather than rewriting working screens. UI only: no route, API call,
+auth flow, permission or business rule changed. No new dependency.
+
+UI/UX Pro Max (installed skill) was run for a design system
+(`"nonprofit relief logistics SaaS dashboard winter"`, motion 3, density 6). It
+confirmed what the app already uses (Plus Jakarta Sans, trust blue with a warm
+CTA, 300-400 ms reveals with an 8-16 px rise) and recommended glassmorphism, which
+the brief rules out, so that part was not applied. Its UX rules applied here:
+password visibility toggle, never block paste, 44 px targets, reduced motion,
+helpful empty states, checks at 390 and 1440 px.
+
+### What was built or changed
+
+- **Snowfall actually falls now (bug).** `wr-fall` translates by percentages, which
+  are of the element itself: each flake was a 3-5 px span, so "112%" was a ~5 px
+  move and the snow only blinked at the top edge of the hero and the login panel.
+  The falling layer is now as tall as its box. Measured in Chromium: a flake went
+  from -40 px to 217 px in 2.5 s. Each flake also sways on its own period
+  (`wr-sway`, a second CSS layer), 18 flakes in sizes 2-6 px, a `light` density
+  (9) for the sidebar. Still pure CSS, `pointer-events: none`, `aria-hidden`,
+  hidden below `sm` on the auth panel, removed by `prefers-reduced-motion`.
+- **`AuthScene`** (new): the winter side of every screen outside the app - navy
+  night, snowfall, a warm amber glow, the cabin photograph (recropped to
+  `50% 30%` so the lit cabin shows; `72%` was empty snow field), the brand, the
+  tagline and the product's three guarantees (match, no double-booking, proof
+  trail). Below `lg` it is a banner above the form.
+- **`AuthFrame`** is now the same split screen as sign-in, so sign-up, the email
+  code and the pending-approval screens match the login screen instead of a plain
+  header bar. Same props, same callers.
+- **`PasswordInput`** (new): show / hide toggle, a 44 px button with
+  `aria-pressed` and a translated label. Used for sign-in and both sign-up
+  password fields.
+- **Motion:** route changes fade in (`wr-page`, 280 ms, keyed by path in
+  `AppShell`); the confirm dialog's backdrop fades and the panel pops in; toasts
+  rise from the edge. All in the reduced-motion switch.
+- **Toasts:** the icon took amber for every tone; it now carries the tone (blue
+  info, green success, orange warning). Dismiss target 44 px (was ~24 px).
+- **Empty states:** a small hand-drawn winter scene (hills, pines, a cabin with its
+  window lit) behind the icon. Inline SVG on the design tokens, no asset file.
+- **Avatar initials (bug):** "Demo Centre Staff (sample)" rendered "D(". Only words
+  that start with a letter count now. New `TopBar.test.ts` (4 tests).
+- **i18n:** `common.showPassword`, `common.hidePassword`, `login.scene.*` in all 7
+  locales (the bundle test checks keys, script and digits).
+
+### Images
+
+No image-generation tool that writes files into the repo was available in this
+session, so no new images were generated. The two existing photographs
+(`winter-hero.webp`, `winter-cabin.webp`, Phase 7.5b) are reused, and the
+empty-state art is hand-written SVG.
+
+### Not built, on purpose
+
+- **Forgot / reset password.** Neither `AuthClient` implementation has it, and a
+  screen without a working flow behind it would be fake functionality. It needs
+  `forgotPassword` / `confirmPassword` on the Cognito client and a local
+  equivalent: a feature, not a restyle.
+
+### Verification (real output)
+
+| Check                                | Result                                                                                       |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `npm run verify`                     | **exit 0** - backend 54 files / **616 passed**, 4 skipped; frontend 20 files / **166 passed** |
+| `npm run build --workspace frontend` | **built in 8.5s**; both WebP assets emitted content-hashed (same `amplify.yml` command)       |
+| `npx playwright test`                | **6 passed (1.2 min)**, the Hindi spec included                                              |
+| Browser sweep, real local stack      | 20 route visits x 2 widths (1440, 390), all four roles signed in through the real login: **no console errors, no 4xx/5xx, no horizontal overflow** |
+| Snow                                 | a flake measured at -40 px, then 217 px 2.5 s later                                          |
+
+`LoginPage.tsx` and `SignUpPage.tsx` were not Prettier-clean at HEAD and were left
+that way to keep the diff to the change itself; every new or rewritten file is.
+
+### Known issues
+
+- No new generated images (see Images above).
+- Forgot / reset password not built (see above).
+- The JS bundle is one 1.06 MB chunk (287 KB gzip); Vite warns. Unchanged by this
+  pass; route-level `import()` would split it.
+- `CentreClaimsPage` and other empty screens were seen with the new empty state,
+  not with live claims: the seeded demo has none in flight.
+- Amplify: build command, `appRoot`, env vars and SPA rewrite are untouched, and the
+  production build passes locally. Not deployed - no push was made.
+
+## Phase 11: premium winter redesign (every screen recomposed)
+
+Phase 10.1 restyled the old layouts. This pass rebuilds the composition of every
+screen. Business logic, API calls, auth, session handling, roles and tenant scoping
+are untouched: every page keeps its hooks and mutations, and only the markup
+changed. Built in one run on the approved plan; no commit (Phase 10.1 and 11 are to
+be committed together).
+
+### Design system
+
+- Direction from the UI/UX Pro Max skill (`--design-system`, data-dense dashboard
+  plus editorial winter imagery), then tuned for the AGENTS.md palette: navy
+  `#0B1F33`, ice, snow, amber `#F5A524` primary, pine `#2F6B4F` for success,
+  soft red for critical. New tokens: `line-strong`, `frost`, `winter`, `pine`,
+  `pine-soft`, `amber-deep`, `amber-soft`, `ink-faint`, `shadow-glow`.
+- Type: **Fraunces** (variable serif, one Latin woff2 face in `display-font.css`)
+  for titles and large figures; Plus Jakarta Sans stays for body text; the Noto
+  faces still carry the Indian scripts. Dependency added:
+  `@fontsource-variable/fraunces`.
+- No more single card for everything. New, purpose-built pieces:
+  `HeroHeader`/`HeroStat` (navy band over art), `MetricHero`/`MetricTile`,
+  `Viz.tsx` (`ProgressRing`, `Sparkline`, `StackedBar`), `SectionTitle`, `ArtImage`.
+  `Card` gained variants. Retired, now unused: `HeroBanner`, `StatCard`,
+  `WinterPhoto`, `IconBadge`, `SnowWave` and the two old photos
+  (`winter-hero.webp`, `winter-cabin.webp`).
+
+### Images (generated)
+
+10 original images generated with Figma `generate_image` (Figma AI credits used),
+in the file "WinterRelief - generated winter art". Converted to WebP with Pillow
+and imported through Vite (content-hashed): dashboard hero (1792w + 900w),
+auth scene (1400w + 800w), sidebar rail, lost-race scene, two empty-state
+vignettes (cabin, sled) and four role cards. About 600 KB in total; each is
+lazy-loaded except the hero and auth art.
+
+### Screens
+
+- **Auth:** demo accounts LEFT ("Pick a demo account to explore", four role cards
+  with their own art and accent, a Demo tag, hover lift), sign-up RIGHT (brand
+  banner, numbered steps, role tiles, password toggle). `?mode=signin` switches the
+  right panel; phones show the form first with a "Try a demo account" jump link.
+  Sign-up logic moved verbatim into `components/auth/SignUpFlow.tsx`.
+  Each role card's accessible name starts with the existing
+  `login.<role>.label` ("Try as Volunteer"), so the e2e selector and screen readers
+  both get the action first.
+- **Shell:** sidebar over the winter rail art, a profile card with sign-out,
+  amber active marker; slim top bar; phone bottom bar with a "More" sheet.
+- **Volunteer:** the board is a marketplace with lanes (Just now, Critical now,
+  More); task cards have an urgency rail, a match-score ring, a pickup -> deliver
+  route strip and a coverage bar, with the claim control docked at the foot.
+  Deliveries are grouped On the road / Delivered / Closed, each with a status band.
+- **Admin:** hero with live status (weather source, deliveries in motion, open
+  requests, time of figures); an asymmetric impact block (people helped in a dark
+  card, items delivered with a 12-hour sparkline from `lib/trend`, open critical
+  requests named with coverage bars, the double-booking panel); map and activity;
+  shortages. Stock is a centre x item heat grid plus per-item bars. Deliveries
+  are manifest rows with a five-step progress strip and inline proof. Sign-ups is
+  a review queue; Organisations are cards grouped by type; Demo tools has a
+  Proof Lab card and a dashed danger zone.
+- **Shelter:** requests are status-first cards with a received ring; Active /
+  History is a navy segmented switch; priority chips take their urgency colour.
+  Detail is a sticky request sheet (navy header, ring, note, coverage, actions)
+  beside the deliveries. New request has urgency tiles that say what each level
+  does on the board ("Leads the board", "Ranks last": the scoring rule, not a
+  promise) and a live preview of the volunteer's card.
+- **Centre:** stock as warehouse bins (available/reserved bar per item, with a
+  Table view) and a sticky intake panel; pickups as dispatch tickets split into
+  "Waiting at your door" and "Already out"; the ledger as an item rail with
+  balance sparklines beside a timeline.
+- **Other:** Proof Lab as a dark experiment rig (10 -> 20 -> 1, twenty dots that
+  turn green for the winners); pending screen with a three-step tracker; dialogs
+  open as a bottom sheet on phones; a designed 404.
+
+### Motion
+
+Snowfall keeps its pure-CSS fall-and-sway, now with depth (the largest flakes are
+soft and glow) and half the flakes on phones. Page fade-rise, card reveals,
+expanding panels and the lab dots; every animation is in the
+`prefers-reduced-motion` block.
+
+### Every figure is real
+
+Each number on screen is an API field or a count/sum of rows the API returned
+(stats, requests, claims, stock, ledger, deliveries). Nothing is estimated, and
+Proof Lab rows stay out of every figure, as before.
+
+### Tests
+
+No test was weakened or deleted. `fonts.test.ts` gained a check that the Fraunces
+face matches the package. `display-font.css` is in `.prettierignore` because that
+test compares its `unicode-range` byte for byte. All new text keys are in all 7
+locales (native script, Latin digits, same placeholders); the i18n suite passes.
+
+### Verification (real output)
+
+| Check                                | Result |
+| ------------------------------------ | ------ |
+| `npm run verify`                     | **exit 0** - backend 54 files / **616 passed**, 4 skipped; frontend 20 files / **167 passed** |
+| `npm run build --workspace frontend` | built in 15.6s |
+| `npx playwright test`                | **6 passed (1.2 min)** |
+| Browser sweep, real local stack      | every route x 4 roles x 4 widths (1440, 1024, 768, 390): no console errors, no 4xx/5xx; one overflow (ledger rail at <=1024) found and fixed, rechecked at 0 px |
+
+### Known issues
+
+- The JS bundle is one 1.16 MB chunk (was 1.06 MB; the new screens and charts).
+  Vite warns; route-level `import()` would split it.
+- Centre pages (stock, pickups, ledger) and the Proof Lab were English-only
+  before and still are; every other new string is translated.
+- The new translations were written without a native speaker's review.
+- Forgot / reset password is still not built (see Phase 10.1).
+
+---
+
+## Phase 12 - "Midnight" dark theme across the whole app
+
+The team reviewed four directions for the admin overview in Figma (file
+"WinterRelief - generated winter art", page "Admin overview - directions":
+A Snow, B Midnight, C Frost, D Night band), each with one surface rule, after
+the Phase 11 page mixed dark and white cards. **Option B, Midnight, was chosen
+and applied to every page.**
+
+**Note on AGENTS.md colours:** this deliberately changes the ice-blue
+background rule. Navy still anchors the darkest chrome and amber is still the
+only primary-action colour; the page background is now deep night blue at the
+team's request.
+
+### The rule
+
+Everything sits on deep night blue (`#0a1828`) and every card is the same
+raised winter-blue surface (`#12263c`). No white cards anywhere. Navy is used
+only for photo heroes, image headers and bands. Amber is the one warm colour.
+
+### How it was done
+
+- **Tokens, not rewrites.** `index.css` keeps every token name and flips the
+  values: `ink*` are now light text, `surface`/`frost`/`line` are dark,
+  accents and urgency colours are lifted pastels that keep 4.5:1+ on the card,
+  `amber-deep` is amber ink for a dark surface, `ice`/`pine-soft`/`amber-soft`
+  are dark tints. `color-scheme: dark` makes native pickers and scrollbars
+  match. Shadows are deeper.
+- **~40 hardcoded spots fixed** where a class assumed a light page:
+  - solid accent and urgency fills now carry navy text, not white;
+  - "selected" filter pills and segmented tabs moved from navy (invisible on
+    the dark canvas) to amber;
+  - `text-winter` became `text-accent-blue`;
+  - white pill wrappers became the card surface;
+  - urgency chips on photos sit on navy instead of white;
+  - inputs sit on the sunk surface;
+  - `MetricHero` and the double-booking panel now use the card surface, so the
+    impact row no longer mixes card colours.
+- **Maps:** OpenStreetMap tiles are inverted and hue-rotated back in CSS (no
+  new tile provider, no key). Popups, zoom controls and attribution use the
+  card surface. Centre pins are snow-white and shelter pins amber, both with
+  navy glyphs.
+- **Empty-state art** (generated on white) is framed as a dimmed round
+  vignette with a hairline ring instead of a soft fade, so it does not glare.
+
+No API, auth, data or business logic changed. No dependency added.
+`amplify.yml` untouched.
+
+### Verification (real output)
+
+| Check                                | Result |
+| ------------------------------------ | ------ |
+| `npm run build --workspace frontend` | built in 11.8s (one 1.16 MB chunk, unchanged warning) |
+| `npx playwright test`                | **6 passed (1.4 min)** |
+| Browser sweep, real local stack      | every route x 4 roles + public screens at 1440 and 390: no console errors, no 4xx/5xx, no horizontal overflow |
+| `npm run verify`                     | **exit 0** - backend 54 files / **616 passed**, 4 skipped; frontend 20 files / **167 passed** |
+
+### Known issues
+
+- Bundle size warning as before.
+- The inverted map is a CSS filter over light tiles: it costs a little GPU on
+  pan and zoom, and its colours are approximate.
+- Earlier known issues (centre and Proof Lab strings English-only, no forgot
+  password) are unchanged.

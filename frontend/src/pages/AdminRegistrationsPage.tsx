@@ -35,9 +35,8 @@ import { ErrorText } from '../components/ErrorText.jsx';
 import { Button } from '../components/Button.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { Field, inputClass } from '../components/Field.jsx';
-import { Card } from '../components/ui/Card.jsx';
+import { initialsOf } from '../components/TopBar.jsx';
 import { DataBlock } from '../components/ui/DataBlock.jsx';
-import { MetaChip } from '../components/ui/MetaChip.jsx';
 import { useToast } from '../components/ToastProvider.jsx';
 
 const ROLE_ICON: Record<RegistrationRole, LucideIcon> = {
@@ -47,6 +46,20 @@ const ROLE_ICON: Record<RegistrationRole, LucideIcon> = {
 };
 
 const TABS: RegistrationStatus[] = ['PENDING', 'APPROVED', 'REJECTED'];
+
+/** Each role's colour pair: the avatar and the role label share it. */
+const ROLE_TONE: Record<RegistrationRole, string> = {
+  volunteer: 'bg-amber-soft text-amber-deep',
+  shelter: 'bg-pine-soft text-pine',
+  centre: 'bg-ice text-accent-blue',
+};
+
+/** The decision band along the card's top edge. */
+const STATUS_BAND: Record<RegistrationStatus, string> = {
+  PENDING: 'bg-amber',
+  APPROVED: 'bg-pine',
+  REJECTED: 'bg-accent-red',
+};
 
 function when(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -66,79 +79,121 @@ function RegistrationCard({
   const mapUrl = `https://www.openstreetmap.org/?mlat=${reg.lat}&mlon=${reg.lng}#map=16/${reg.lat}/${reg.lng}`;
 
   return (
-    <Card as="li" className="p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <MetaChip icon={Icon}>{t(`signup.roles.${reg.role}.label`)}</MetaChip>
-          <h2 className="mt-2 text-lg font-bold text-ink">{reg.orgName ?? reg.name}</h2>
-          {reg.orgName ? <p className="text-sm text-ink-soft">{reg.name}</p> : null}
-        </div>
-        <p className="text-xs text-ink-soft">{t('registrations.submitted', { when: when(reg.createdAt) })}</p>
-      </div>
-
-      <ul className="mt-3 grid gap-1.5 text-sm text-ink sm:grid-cols-2">
-        <li className="inline-flex min-w-0 items-center gap-2">
-          <Mail className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-          <span className="truncate">{reg.email}</span>
-        </li>
-        <li className="inline-flex items-center gap-2">
-          <Phone className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-          <a href={`tel:${reg.phone.replace(/\s/g, '')}`} className="hover:underline">
-            {reg.phone}
-          </a>
-        </li>
-        <li className="inline-flex min-w-0 items-start gap-2 sm:col-span-2">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-soft" aria-hidden="true" />
-          <span>
-            {[reg.address, reg.area].filter(Boolean).join(', ')}{' '}
-            <a
-              href={mapUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="font-semibold text-accent-blue hover:underline"
-            >
-              {t('registrations.openMap')}
-            </a>
-          </span>
-        </li>
-      </ul>
-
-      {reg.status === 'REJECTED' && reg.rejectReason ? (
-        <p className="mt-3 rounded-control bg-accent-red/5 px-3 py-2 text-sm">
-          <span className="font-semibold">{t('pending.rejected.reason')}</span> {reg.rejectReason}
-        </p>
-      ) : null}
-      {reg.decidedAt && reg.status !== 'PENDING' ? (
-        <p className="mt-3 text-xs text-ink-soft">
-          {t(reg.status === 'APPROVED' ? 'registrations.approvedAt' : 'registrations.rejectedAt', {
-            when: when(reg.decidedAt),
-          })}
-        </p>
-      ) : null}
-
-      {approve.error ? <ErrorText className="mt-3" error={approve.error} /> : null}
-
-      {reg.status === 'PENDING' ? (
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button
-            busy={approve.isPending}
-            busyLabel={t('registrations.approving')}
-            onClick={() =>
-              approve.mutate(reg.userId, {
-                onSuccess: () => push(t('registrations.approvedToast', { name: reg.orgName ?? reg.name }), 'success'),
-              })
-            }
+    <li className="relative overflow-hidden rounded-card border border-line bg-surface shadow-card transition duration-200 hover:shadow-lift">
+      <span
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-0 h-1 ${STATUS_BAND[reg.status]}`}
+      />
+      <div className="grid gap-5 p-5 pt-6 md:grid-cols-[220px_minmax(0,1fr)]">
+        {/* Who */}
+        <div className="flex items-start gap-3 md:flex-col md:border-r md:border-line md:pr-5">
+          <span
+            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-bold ${ROLE_TONE[reg.role]}`}
+            aria-hidden="true"
           >
-            <Check className="h-4 w-4" aria-hidden="true" />
-            {t('registrations.approve')}
-          </Button>
-          <Button variant="danger" disabled={approve.isPending} onClick={() => onReject(reg)}>
-            <X className="h-4 w-4" aria-hidden="true" />
-            {t('registrations.reject')}
-          </Button>
+            {initialsOf(reg.orgName ?? reg.name)}
+          </span>
+          <div className="min-w-0">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold ${ROLE_TONE[reg.role]}`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              {t(`signup.roles.${reg.role}.label`)}
+            </span>
+            <h2 className="wr-display mt-1.5 text-xl leading-snug text-ink">
+              {reg.orgName ?? reg.name}
+            </h2>
+            {reg.orgName ? <p className="text-sm text-ink-soft">{reg.name}</p> : null}
+            <p className="mt-1.5 text-xs text-ink-faint">
+              {t('registrations.submitted', { when: when(reg.createdAt) })}
+            </p>
+          </div>
         </div>
-      ) : null}
-    </Card>
+
+        {/* Details and the decision */}
+        <div className="flex min-w-0 flex-col">
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div className="min-w-0 rounded-control bg-frost px-3 py-2.5 ring-1 ring-inset ring-line">
+              <dt className="sr-only">Email</dt>
+              <dd className="flex min-w-0 items-center gap-2 text-ink">
+                <Mail className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                <span className="truncate">{reg.email}</span>
+              </dd>
+            </div>
+            <div className="rounded-control bg-frost px-3 py-2.5 ring-1 ring-inset ring-line">
+              <dt className="sr-only">Phone</dt>
+              <dd className="flex items-center gap-2 text-ink">
+                <Phone className="h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                <a href={`tel:${reg.phone.replace(/\s/g, '')}`} className="hover:underline">
+                  {reg.phone}
+                </a>
+              </dd>
+            </div>
+            <div className="rounded-control bg-frost px-3 py-2.5 ring-1 ring-inset ring-line sm:col-span-2">
+              <dt className="sr-only">Address</dt>
+              <dd className="flex items-start gap-2 text-ink">
+                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" aria-hidden="true" />
+                <span>
+                  {[reg.address, reg.area].filter(Boolean).join(', ')}{' '}
+                  <a
+                    href={mapUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-accent-blue hover:underline"
+                  >
+                    {t('registrations.openMap')}
+                  </a>
+                </span>
+              </dd>
+            </div>
+          </dl>
+
+          {reg.status === 'REJECTED' && reg.rejectReason ? (
+            <p className="mt-3 rounded-control border-l-2 border-accent-red bg-accent-red/5 px-3 py-2 text-sm">
+              <span className="font-semibold">{t('pending.rejected.reason')}</span>{' '}
+              {reg.rejectReason}
+            </p>
+          ) : null}
+          {reg.decidedAt && reg.status !== 'PENDING' ? (
+            <p className="mt-3 text-xs text-ink-soft">
+              {t(
+                reg.status === 'APPROVED' ? 'registrations.approvedAt' : 'registrations.rejectedAt',
+                {
+                  when: when(reg.decidedAt),
+                },
+              )}
+            </p>
+          ) : null}
+
+          {approve.error ? <ErrorText className="mt-3" error={approve.error} /> : null}
+
+          {reg.status === 'PENDING' ? (
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4 sm:justify-end">
+              <Button variant="danger" disabled={approve.isPending} onClick={() => onReject(reg)}>
+                <X className="h-4 w-4" aria-hidden="true" />
+                {t('registrations.reject')}
+              </Button>
+              <Button
+                busy={approve.isPending}
+                busyLabel={t('registrations.approving')}
+                onClick={() =>
+                  approve.mutate(reg.userId, {
+                    onSuccess: () =>
+                      push(
+                        t('registrations.approvedToast', { name: reg.orgName ?? reg.name }),
+                        'success',
+                      ),
+                  })
+                }
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+                {t('registrations.approve')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -155,9 +210,17 @@ export default function AdminRegistrationsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t('registrations.title')} lead={t('registrations.lead')} />
+      <PageHeader
+        eyebrow={t('registrations.eyebrow')}
+        title={t('registrations.title')}
+        lead={t('registrations.lead')}
+      />
 
-      <div role="tablist" aria-label={t('registrations.title')} className="flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label={t('registrations.title')}
+        className="flex w-full gap-1 rounded-control bg-navy p-1 sm:w-auto sm:self-start sm:inline-flex"
+      >
         {TABS.map((s) => (
           <button
             key={s}
@@ -165,8 +228,10 @@ export default function AdminRegistrationsPage() {
             type="button"
             aria-selected={tab === s}
             onClick={() => setTab(s)}
-            className={`min-h-[44px] rounded-full px-4 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue ${
-              tab === s ? 'bg-navy text-white' : 'border border-line bg-surface text-ink hover:bg-app-to'
+            className={`min-h-[44px] flex-1 cursor-pointer rounded-[8px] px-4 text-sm font-bold transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber sm:flex-none ${
+              tab === s
+                ? 'bg-amber text-navy shadow-card'
+                : 'text-white/75 hover:bg-white/10 hover:text-white'
             }`}
           >
             {t(`registrations.tabs.${s}`)}
@@ -179,12 +244,12 @@ export default function AdminRegistrationsPage() {
         skeleton={<SkeletonRows rows={4} label={t('registrations.loading')} />}
         isEmpty={list.length === 0}
         empty={
-          <EmptyState icon={UserPlus} title={t(`registrations.empty.${tab}`)}>
+          <EmptyState art="cabin" icon={UserPlus} title={t(`registrations.empty.${tab}`)}>
             {tab === 'PENDING' ? t('registrations.emptyPendingBody') : null}
           </EmptyState>
         }
       >
-        <ul className="grid max-w-4xl gap-4">
+        <ul className="grid max-w-5xl gap-4">
           {list.map((reg) => (
             <RegistrationCard
               key={reg.userId}
@@ -201,7 +266,9 @@ export default function AdminRegistrationsPage() {
 
       <ConfirmDialog
         open={rejecting !== null}
-        title={t('registrations.rejectTitle', { name: rejecting?.orgName ?? rejecting?.name ?? '' })}
+        title={t('registrations.rejectTitle', {
+          name: rejecting?.orgName ?? rejecting?.name ?? '',
+        })}
         confirmLabel={t('registrations.reject')}
         busy={reject.isPending}
         onCancel={() => setRejecting(null)}

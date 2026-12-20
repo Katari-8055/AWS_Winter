@@ -30,12 +30,14 @@ export function FactorBar({ factor }: { factor: ScoreFactor }) {
   return (
     <li className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="inline-flex items-center gap-1.5 font-medium text-navy">
-          <Icon className="h-4 w-4 text-navy/50" aria-hidden="true" />
+        <span className="inline-flex items-center gap-2 font-semibold text-ink">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-surface ring-1 ring-line">
+            <Icon className="h-3.5 w-3.5 text-accent-blue" aria-hidden="true" />
+          </span>
           {label}
         </span>
-        <span className="tabular-nums text-navy/70">
-          {factor.points} / {factor.max}
+        <span className="tabular-nums text-ink-soft">
+          <span className="font-bold text-ink">{factor.points}</span> / {factor.max}
         </span>
       </div>
       <div
@@ -49,11 +51,14 @@ export function FactorBar({ factor }: { factor: ScoreFactor }) {
           max: factor.max,
           reason: factor.reason,
         })}
-        className="h-2 overflow-hidden rounded-full bg-line"
+        className="h-2 overflow-hidden rounded-full bg-line/80"
       >
-        <div className="wr-grow h-full rounded-full bg-accent-blue" style={{ width: `${pct}%` }} />
+        <div
+          className="wr-grow h-full rounded-full bg-gradient-to-r from-accent-blue to-winter-soft"
+          style={{ width: `${pct}%` }}
+        />
       </div>
-      <p className="text-xs text-navy/60">{factor.reason}</p>
+      <p className="pl-8 text-xs text-ink-soft">{factor.reason}</p>
     </li>
   );
 }
@@ -64,7 +69,9 @@ export function WhyThisMatch({ breakdown, score }: { breakdown: ScoreFactor[]; s
   const panelId = useId();
 
   return (
-    <div className="rounded-lg border border-navy/10 bg-ice/50">
+    <div
+      className={`rounded-control border transition-colors duration-200 ${open ? 'border-line-strong bg-surface-sunk' : 'border-line bg-surface'}`}
+    >
       <button
         type="button"
         onClick={() => {
@@ -72,24 +79,24 @@ export function WhyThisMatch({ breakdown, score }: { breakdown: ScoreFactor[]; s
         }}
         aria-expanded={open}
         aria-controls={panelId}
-        className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-navy transition hover:bg-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber"
+        className="flex min-h-[44px] w-full cursor-pointer items-center justify-between gap-2 rounded-control px-3 py-2 text-left text-sm font-semibold text-ink transition hover:bg-frost focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-blue"
       >
         <span>
           {t('task.whyThisMatchQ')}{' '}
-          <span className="font-semibold tabular-nums text-navy/70">
+          <span className="font-medium tabular-nums text-ink-soft">
             {t('task.score', { score })}
           </span>
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`h-4 w-4 shrink-0 text-ink-soft transition-transform duration-300 ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
 
       {open ? (
-        <div id={panelId} className="border-t border-navy/10 px-3 py-3">
+        <div id={panelId} className="wr-expand border-t border-line px-3 py-3.5">
           {breakdown.length === 0 ? (
-            <p className="text-xs text-navy/60">{t('task.noBreakdown')}</p>
+            <p className="text-xs text-ink-soft">{t('task.noBreakdown')}</p>
           ) : (
             <ul className="space-y-3">
               {breakdown.map((factor) => (

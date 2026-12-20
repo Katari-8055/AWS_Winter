@@ -36,7 +36,7 @@ export function LanguageSwitcher({ tone = 'dark' }: { tone?: 'dark' | 'light' })
         }
       : {
           wrap: 'border-line bg-surface text-ink focus-within:outline-accent-blue',
-          icon: 'text-navy/40',
+          icon: 'text-ink-faint',
           option: '',
         };
 

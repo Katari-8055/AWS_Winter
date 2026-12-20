@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { CircleX, ClipboardEdit, Hourglass, LogOut, RefreshCw } from 'lucide-react';
+import { Check, CircleX, ClipboardEdit, Hourglass, LogOut, RefreshCw } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { HOME_FOR } from '../auth/guards.jsx';
 import { useMyRegistration } from '../hooks/useApi.js';
@@ -178,15 +178,43 @@ export default function PendingPage() {
       title={reg.status === 'APPROVED' ? t('pending.approved.title') : t('pending.title')}
       lead={reg.status === 'APPROVED' ? t('pending.approved.body') : t('pending.lead')}
     >
-      <Card className="p-5 sm:p-6">
-        <div className="flex items-start gap-3">
-          <Hourglass className="mt-0.5 h-6 w-6 shrink-0 text-amber" aria-hidden="true" />
+      <Card className="overflow-hidden p-0">
+        {/* Where the application is: two steps done, the review in progress. */}
+        <ol
+          aria-label={t('signup.steps.aria')}
+          className="grid grid-cols-3 border-b border-line bg-frost text-center text-[11px] font-bold"
+        >
+          {[
+            { key: 'details', label: t('signup.steps.details'), done: true },
+            { key: 'code', label: t('signup.steps.code'), done: true },
+            { key: 'review', label: t('pending.stepReview'), done: reg.status === 'APPROVED' },
+          ].map((step) => (
+            <li
+              key={step.key}
+              className={`flex flex-col items-center gap-1.5 px-2 py-3 ${
+                step.done ? 'text-pine' : 'bg-amber-soft text-amber-deep'
+              }`}
+              {...(step.done ? {} : { 'aria-current': 'step' as const })}
+            >
+              <span
+                className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                  step.done ? 'bg-pine text-navy' : 'wr-ring bg-amber text-navy'
+                }`}
+                aria-hidden="true"
+              >
+                {step.done ? <Check className="h-4 w-4" /> : <Hourglass className="h-3.5 w-3.5" />}
+              </span>
+              {step.label}
+            </li>
+          ))}
+        </ol>
+        <div className="p-5 sm:p-6">
           <div className="text-sm leading-relaxed text-ink">
             <p className="font-semibold">{t('pending.status')}</p>
             <p className="mt-1 text-ink-soft">{t('pending.whatNext')}</p>
           </div>
+          <Summary reg={reg} />
         </div>
-        <Summary reg={reg} />
       </Card>
 
       {checkError ? <ErrorText className="mt-4" error={checkError} /> : null}

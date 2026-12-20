@@ -28,7 +28,7 @@ function Figure({
 }) {
   const style = {
     good: 'border-accent-green/25 bg-accent-green/8 text-accent-green',
-    blocked: 'border-amber/40 bg-amber/12 text-[#8a5200]',
+    blocked: 'border-amber/40 bg-amber/12 text-amber-deep',
     bad: 'border-accent-red/25 bg-accent-red/8 text-accent-red',
     plain: 'border-line bg-surface text-ink',
   }[tone];
@@ -39,7 +39,7 @@ function Figure({
         <Icon className="h-4 w-4" aria-hidden="true" />
         {label}
       </div>
-      <p className="mt-1.5 text-3xl font-extrabold tabular-nums">{value}</p>
+      <p className="wr-figure mt-2 text-4xl">{value}</p>
     </div>
   );
 }
@@ -57,7 +57,7 @@ export function ProofLabResults({
 
   return (
     <section aria-labelledby="lab-results" className="space-y-4">
-      <h3 id="lab-results" className="text-lg font-extrabold tracking-tight text-ink">
+      <h3 id="lab-results" className="wr-display text-2xl text-ink">
         What the server did
       </h3>
 
@@ -109,7 +109,7 @@ export function ProofLabResults({
           <caption className="sr-only">
             Every claim attempt, in the order it was issued, with the server&apos;s answer.
           </caption>
-          <thead className="bg-surface-sunk text-xs uppercase tracking-wide text-ink-soft">
+          <thead className="bg-navy text-xs uppercase tracking-wide text-white/80">
             <tr>
               <th scope="col" className="px-3 py-2 font-bold">
                 #
@@ -139,7 +139,7 @@ export function ProofLabResults({
                       a.outcome === 'success'
                         ? 'bg-accent-green/10 text-accent-green'
                         : a.outcome === 'conflict'
-                          ? 'bg-amber/20 text-[#8a5200]'
+                          ? 'bg-amber/20 text-amber-deep'
                           : 'bg-accent-red/10 text-accent-red'
                     }`}
                   >
@@ -158,7 +158,9 @@ export function ProofLabResults({
                   </span>
                 </td>
                 {/* HTTP status on the browser path; the domain code on the server path. */}
-                <td className="px-3 py-2 tabular-nums text-ink-soft">{a.status ?? a.code ?? '—'}</td>
+                <td className="px-3 py-2 tabular-nums text-ink-soft">
+                  {a.status ?? a.code ?? '—'}
+                </td>
                 <td className="px-3 py-2 text-ink">{a.message}</td>
                 <td className="px-3 py-2 text-right tabular-nums text-ink-soft">{a.ms} ms</td>
               </tr>
@@ -171,8 +173,8 @@ export function ProofLabResults({
         {result.via === 'server' ? (
           <>
             {result.attempts.length} simultaneous claims, executed inside one Lambda against real
-            DynamoDB, in {result.totalMs} ms. One request asked the API to start them together;
-            each one is settled by its own database transaction, which is what decides the race.
+            DynamoDB, in {result.totalMs} ms. One request asked the API to start them together; each
+            one is settled by its own database transaction, which is what decides the race.
           </>
         ) : (
           <>
